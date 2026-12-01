@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="IDK BB">
 <title>IDK BB</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 6'%3E%3Cpath fill='%23ff5b1a' d='M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,63 +23,74 @@
       <span class="logo">IDK BB</span>
       <span class="lbl">BB-16</span>
     </div>
-    <div class="top-r">
-      <div class="grille" aria-hidden="true"></div>
-      <button class="help" id="helpBtn" aria-label="manual">?</button>
+    <div class="grille" aria-hidden="true"></div>
+    <div class="top-r" id="topBtns">
+      <button class="ib" id="shareBtn" aria-label="share song">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M5 10v6h10v-6"/></svg>
+      </button>
+      <button class="ib" id="helpBtn" aria-label="how it works">?</button>
     </div>
   </header>
 
   <div class="screen"><canvas id="lcd"></canvas></div>
 
-  <section class="knobs">
-    <div class="kw"><div class="knob" data-k="bpm" style="--c:#3d7bff"><div class="cap"></div></div><span class="lbl">tempo</span></div>
-    <div class="kw"><div class="knob" data-k="swing" style="--c:#1fb36a"><div class="cap"></div></div><span class="lbl">swing</span></div>
-    <div class="kw"><div class="knob light" data-k="pitch" style="--c:#f6f5f1"><div class="cap"></div></div><span class="lbl">pitch</span></div>
-    <div class="kw"><div class="knob" data-k="vol" style="--c:#ff5b1a"><div class="cap"></div></div><span class="lbl">volume</span></div>
-  </section>
-
-  <section class="fn">
-    <div class="ctl"><button class="rb" id="playBtn" aria-label="play">
-      <svg viewBox="0 0 20 20"><path class="i-play" d="M6 4l10 6-10 6z" fill="currentColor"/><path class="i-stop" d="M5 5h10v10H5z" fill="currentColor"/></svg>
-    </button><span class="lbl">play</span></div>
-    <div class="ctl"><button class="rb" id="recBtn" aria-label="live record">
-      <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5" fill="currentColor"/></svg>
-    </button><span class="lbl">rec</span></div>
-    <div class="ctl"><button class="rb" id="micBtn" aria-label="sample with mic">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7.5" y="2.5" width="5" height="10" rx="2.5" fill="currentColor" stroke="none"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3"/></svg>
-    </button><span class="lbl">mic</span></div>
-    <div class="ctl"><button class="rb" id="chainBtn" aria-label="chain patterns">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8.5 11.5l3-3M7 9.5l-1.8 1.8a2.6 2.6 0 0 0 3.7 3.7L10.7 13M13 10.5l1.8-1.8a2.6 2.6 0 0 0-3.7-3.7L9.3 7"/></svg>
-    </button><span class="lbl">chain</span></div>
-    <div class="ctl"><button class="rb" id="shareBtn" aria-label="share song">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M5 10v6h10v-6"/></svg>
-    </button><span class="lbl">share</span></div>
-  </section>
-
-  <section>
-    <div class="legend opt"><span class="lbl">pattern</span><span class="lbl">hold clr = clear all</span></div>
-    <div class="pats" id="pats">
-      <button class="key pat" data-p="0">A</button>
-      <button class="key pat" data-p="1">B</button>
-      <button class="key pat" data-p="2">C</button>
-      <button class="key pat" data-p="3">D</button>
-      <span></span>
-      <button class="key fnk" id="copyBtn">copy</button>
-      <button class="key fnk" id="clrBtn">clr</button>
+  <!-- one wheel, four jobs -->
+  <section class="tune" id="tune">
+    <div class="chips" id="chips">
+      <button class="chip" data-k="bpm" style="--c:#3d7bff"><span class="cl">tempo</span><b class="cv">92</b></button>
+      <button class="chip" data-k="swing" style="--c:#1fb36a"><span class="cl">swing</span><b class="cv">0</b></button>
+      <button class="chip" data-k="pitch" style="--c:#f2ae1c;--on:#1a1a1a"><span class="cl">pitch</span><b class="cv">0</b></button>
+      <button class="chip" data-k="vol" style="--c:#ff5b1a"><span class="cl">vol</span><b class="cv">80</b></button>
     </div>
+    <div class="wheelrow">
+      <button class="nudge" data-d="-1" aria-label="less">−</button>
+      <div class="wheel" id="wheel" role="slider" tabindex="0" aria-label="value wheel">
+        <div class="ridges" id="ridges"></div>
+        <i class="mark"></i>
+        <span class="wheel-hint">‹ swipe ›</span>
+      </div>
+      <button class="nudge" data-d="1" aria-label="more">+</button>
+    </div>
+    <div class="meter"><i id="meterFill"></i></div>
   </section>
 
-  <section>
-    <div class="legend"><span class="lbl">sounds 01–16</span><span class="lbl" id="padHint">tap = play + select</span></div>
+  <section class="perf" id="perf">
+    <button class="key big" id="playBtn" aria-label="play or stop">
+      <svg viewBox="0 0 20 20"><path class="i-play" d="M6 4l10 6-10 6z" fill="currentColor"/><path class="i-stop" d="M5 5h10v10H5z" fill="currentColor"/></svg>
+      <span id="playLbl">play</span>
+    </button>
+    <button class="key big tog" id="recBtn" aria-label="live record">
+      <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5" fill="currentColor"/></svg>
+      <span>rec</span>
+    </button>
+    <button class="key big tog" id="micBtn" aria-label="record a sound with the mic">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7.5" y="2.5" width="5" height="10" rx="2.5" fill="currentColor" stroke="none"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3"/></svg>
+      <span>mic</span>
+    </button>
+  </section>
+
+  <section class="pats" id="patRow">
+    <button class="key pat" data-p="0" aria-label="pattern A">A</button>
+    <button class="key pat" data-p="1" aria-label="pattern B">B</button>
+    <button class="key pat" data-p="2" aria-label="pattern C">C</button>
+    <button class="key pat" data-p="3" aria-label="pattern D">D</button>
+    <span></span>
+    <button class="key fnk tog" id="chainBtn" aria-label="chain patterns into a song">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8.5 11.5l3-3M7 9.5l-1.8 1.8a2.6 2.6 0 0 0 3.7 3.7L10.7 13M13 10.5l1.8-1.8a2.6 2.6 0 0 0-3.7-3.7L9.3 7"/></svg>
+    </button>
+    <button class="key fnk" id="copyBtn">copy</button>
+    <button class="key fnk" id="clrBtn">clr</button>
+  </section>
+
+  <section class="padsec">
+    <div class="legend"><span class="lbl">sounds</span><span class="lbl" id="padHint">tap = play + select</span></div>
     <div class="pads" id="pads"></div>
   </section>
 
   <section>
-    <div class="legend"><span class="lbl">steps 1–16</span><span class="lbl" id="stepHint">place selected sound</span></div>
+    <div class="legend"><span class="lbl">steps</span><span class="lbl" id="stepHint">place selected sound</span></div>
     <div class="steps" id="steps"></div>
   </section>
-
-  <footer class="foot lbl">pocket sampler · made with <span class="heart">♥</span></footer>
 </main>
 
 <!-- power-on screen -->
@@ -94,21 +106,40 @@
   </div>
 </div>
 
+<!-- guided tour -->
+<div class="tour" id="tour" hidden>
+  <div class="tour-hole" id="tourHole"></div>
+  <div class="tour-tip" id="tourTip">
+    <div class="lbl" id="tourN">1 / 6</div>
+    <p id="tourText"></p>
+    <div class="tour-btns">
+      <button class="key fnk" id="tourSkip">skip</button>
+      <button class="key cur" id="tourNext">next</button>
+    </div>
+  </div>
+</div>
+
 <!-- manual -->
 <div class="sheet" id="manual" hidden>
   <div class="sheet-card">
-    <div class="sheet-head"><span class="logo">manual</span><button class="key fnk" id="closeManual">close</button></div>
+    <div class="sheet-head"><span class="logo">how it works</span><button class="key fnk" id="closeManual">close</button></div>
     <ol class="man">
-      <li><b>tap a sound pad</b> to hear it. it becomes the selected sound (orange ring).</li>
-      <li><b>tap the 16 step keys</b> to place that sound in the beat. little grey dots = other sounds live there.</li>
-      <li><b>▶ play.</b> knobs: tempo, swing, pitch (of the selected sound) and volume. drag up/down. double-tap resets.</li>
-      <li><b>A B C D</b> are four patterns. <b>copy</b> duplicates the current one into the next slot. <b>chain</b> plays all of them in a row = a song.</li>
-      <li><b>rec</b> while playing: tap pads in time and they get written in.</li>
-      <li><b>mic</b>: hold a pad to record your own sound into it. <b>clr</b> in mic mode puts the original back. (mic sounds stay on this phone.)</li>
-      <li><b>clr</b>: tap clears the selected sound from the pattern. hold to clear everything.</li>
-      <li><b>share</b> sends a link to your song. ♥</li>
+      <li><b>play</b> starts and stops the music. there's a demo song loaded to begin with.</li>
+      <li><b>sounds:</b> tap a pad to hear it. the orange ring shows which sound is selected. a small orange bar means that sound is used in this pattern.</li>
+      <li><b>steps:</b> the 16 keys are one bar of music. tap a key to put the selected sound there, tap again to remove it. slide your finger across to paint several. grey dots mean other sounds play on that step.</li>
+      <li><b>the wheel:</b> pick <b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>, then swipe the wheel sideways. − and + nudge by one. pitch only changes the selected sound, so try making a word squeaky.</li>
+      <li><b>A B C D</b> are four patterns. the <b>chain</b> key plays them one after another like a song. turn it off to loop just one. <b>copy</b> duplicates the current pattern into the next slot.</li>
+      <li><b>rec:</b> while the music plays, tap pads in time and they get written into the pattern.</li>
+      <li><b>mic:</b> turn it on, then hold a pad and make a noise to record your own sound onto it. <b>clr</b> in mic mode brings the original back. mic sounds stay on this phone.</li>
+      <li><b>clr:</b> tap to remove the selected sound from the pattern. hold to wipe the whole pattern. it turns into <b>undo</b> for a few seconds.</li>
+      <li><b>share</b> (top right) sends your song as a link. ♥</li>
     </ol>
-    <p class="lbl">iphone: if it's silent, flip the ring/silent switch.</p>
+    <div class="man-btns">
+      <button class="key fnk" id="tourBtn">show me around</button>
+      <button class="key fnk" id="demoBtn">demo song</button>
+      <button class="key fnk" id="blankBtn">blank song</button>
+    </div>
+    <p class="lbl man-note">your song saves itself on this phone. iphone silent? flip the ring switch.</p>
   </div>
 </div>
 

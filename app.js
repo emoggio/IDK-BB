@@ -396,9 +396,25 @@ function buildUI() {
     const b = document.createElement('button');
     b.className = 'st' + (s % 4 === 0 ? ' beat' : '');
     b.innerHTML = `<span class="n">${s + 1}</span><i class="led"></i>`;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); stepDown(s); });
+    b.setAttribute('aria-label', 'step ' + (s + 1));
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); wake();
+      try { b.releasePointerCapture(e.pointerId); } catch {}
+      paint = !bit(state.cur, state.sel, s);
+      applyStep(s, paint);
+    });
     steps.appendChild(b); stepEls.push(b);
   }
+  // slide a finger across the steps to paint (or erase) several at once
+  steps.addEventListener('pointermove', e => {
+    if (paint === null) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const s = el ? stepEls.indexOf(el.closest('.st')) : -1;
+    if (s >= 0 && !!bit(state.cur, state.sel, s) !== paint) applyStep(s, paint);
+  });
+  const endPaint = () => { paint = null; };
+  window.addEventListener('pointerup', endPaint);
+  window.addEventListener('pointercancel', endPaint);
   patEls.forEach(el => el.addEventListener('pointerdown', e => { e.preventDefault(); patDown(+el.dataset.p); }));
 
   $('#playBtn').addEventListener('click', play);
@@ -429,12 +445,25 @@ function buildUI() {
 
   // clr: tap = clear selected sound, hold = clear whole pattern
   const clr = $('#clrBtn'); let holdT = 0, held = false;
+  let undo = null, undoT = 0;
+  const disarm = () => { undo = null; clearTimeout(undoT); clr.textContent = 'clr'; clr.classList.remove('undo'); };
+  const armUndo = (p, pat) => {
+    undo = { p, pat }; clr.textContent = 'undo'; clr.classList.add('undo');
+    clearTimeout(undoT); undoT = setTimeout(disarm, 5000);
+  };
   clr.addEventListener('pointerdown', e => {
-    e.preventDefault(); held = false; clr.classList.add('holding');
+    e.preventDefault(); wake();
+    if (undo) { // put back what was just cleared
+      state.pats[undo.p] = undo.pat; state.cur = undo.p; held = true;
+      disarm(); save(); msg('undone ♥'); renderAll(); return;
+    }
+    held = false; clr.classList.add('holding');
     holdT = setTimeout(() => {
       held = true; clr.classList.remove('holding');
-      state.pats[state.cur] = Array(NP).fill(0); save();
-      msg(`pattern ${'ABCD'[state.cur]} cleared`); renderAll();
+      if (isEmpty(state.cur)) { msg('already empty'); return; }
+      const snap = state.pats[state.cur].slice();
+      state.pats[state.cur] = Array(NP).fill(0); save(); buzz(20);
+      msg(`pattern ${'ABCD'[state.cur]} cleared`); renderAll(); armUndo(state.cur, snap);
     }, 650);
   });
   const clrUp = async () => {
@@ -443,9 +472,13 @@ function buildUI() {
     if (micMode) {
       if (custom[state.sel]) { custom[state.sel] = null; try { await idb.del(state.sel); } catch {} msg('original sound back'); }
       else msg('nothing to reset');
+    } else if (!state.pats[state.cur][state.sel]) {
+      msg(`no ${padName(state.sel)} here · hold = clear all`, 2000);
     } else {
+      const snap = state.pats[state.cur].slice();
       state.pats[state.cur][state.sel] = 0; save();
       msg(`cleared ${padName(state.sel)}`);
+      renderAll(); armUndo(state.cur, snap); return;
     }
     renderAll();
   };
@@ -455,9 +488,56 @@ function buildUI() {
   $('#helpBtn').addEventListener('click', () => { $('#manual').hidden = false; });
   $('#closeManual').addEventListener('click', () => { $('#manual').hidden = true; });
   $('#manual').addEventListener('click', e => { if (e.target.id === 'manual') $('#manual').hidden = true; });
+  $('#tourBtn').addEventListener('click', () => { $('#manual').hidden = true; tourShow(0); });
+  const replaceSong = (fresh, label) => {
+    if (!confirm(`replace your song with ${label}?`)) return;
+    if (playing) stop();
+    const s = fresh(); s.vol = state.vol; state = s;
+    save(); $('#manual').hidden = true; msg(label + ' loaded'); renderAll();
+  };
+  $('#demoBtn').addEventListener('click', () => replaceSong(demoState, 'the demo song'));
+  $('#blankBtn').addEventListener('click', () => replaceSong(freshState, 'a blank song'));
 
-  initKnobs();
+  $('#tourSkip').addEventListener('click', () => tourShow(-1));
+  $('#tourNext').addEventListener('click', () => tourShow(tourI + 1));
+  window.addEventListener('resize', () => { if (tourI >= 0) tourShow(tourI); });
+
+  initWheel();
 }
+
+/* guided tour: spotlights each part of the box in turn */
+const TOUR = [
+  ['#perf', '<b>play</b> starts and stops the music. a demo song is already loaded. <b>rec</b> writes your pad taps into the beat while it plays. <b>mic</b> lets you hold a pad and record your own sound.'],
+  ['#pads', 'these are your <b>sounds</b>. tap one to hear it. the orange ring means it is the selected sound.'],
+  ['#steps', 'these 16 keys are one bar of music. <b>tap a key</b> to put the selected sound there, or slide your finger to paint a few.'],
+  ['#tune', 'pick <b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>, then <b>swipe the wheel</b> sideways. pitch changes only the selected sound.'],
+  ['#patRow', '<b>A B C D</b> are four patterns. the chain key plays them one after another like a song. <b>copy</b> duplicates a pattern, <b>clr</b> erases.'],
+  ['#topBtns', '<b>share</b> sends your song as a link. <b>?</b> brings this guide back whenever you want. have fun ♥'],
+];
+let tourI = -1;
+function tourShow(i) {
+  if (i < 0 || i >= TOUR.length) {
+    tourI = -1; $('#tour').hidden = true;
+    try { localStorage.setItem('idkbb.tour', '1'); } catch {}
+    return;
+  }
+  tourI = i;
+  const [sel, html] = TOUR[i], el = $(sel);
+  $('#tour').hidden = false;
+  el.scrollIntoView({ block: 'center' });
+  $('#tourN').textContent = `${i + 1} / ${TOUR.length}`;
+  $('#tourText').innerHTML = html;
+  $('#tourNext').textContent = i === TOUR.length - 1 ? 'done' : 'next';
+  requestAnimationFrame(() => {
+    const r = el.getBoundingClientRect(), pad = 6, hole = $('#tourHole'), tip = $('#tourTip');
+    hole.style.left = r.left - pad + 'px'; hole.style.top = r.top - pad + 'px';
+    hole.style.width = r.width + pad * 2 + 'px'; hole.style.height = r.height + pad * 2 + 'px';
+    const th = tip.offsetHeight, below = r.bottom + pad + 12;
+    tip.style.top = (below + th < window.innerHeight - 8 ? below : Math.max(8, r.top - pad - 12 - th)) + 'px';
+  });
+}
+const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} };
+let paint = null;
 
 function wake() { lastTouch = performance.now(); if (ctx && ctx.state !== 'running') ctx.resume(); }
 
@@ -466,18 +546,18 @@ function padDown(i) {
   if (micMode) { state.sel = i; renderAll(); msg('● rec ' + padName(i), 60000); recStart(i); return; }
   state.sel = i; save();
   trigger(i, ctx.currentTime);
-  flash(padEls[i]);
+  flash(padEls[i]); buzz(8);
   if (playing && recArm) liveWrite(i);
-  renderPads(); renderSteps();
+  renderPads(); renderSteps(); renderParams();
 }
 function padUp(i) { if (recPad === i) { msgUntil = 0; recStop(); } }
 
-function stepDown(s) {
-  wake();
+function applyStep(s, on) {
   const p = state.cur, i = state.sel;
-  state.pats[p][i] ^= 1 << s;
-  if (bit(p, i, s) && !playing) trigger(i, ctx.currentTime);
-  save(); renderSteps(); renderPats();
+  if (on) state.pats[p][i] |= 1 << s; else state.pats[p][i] &= ~(1 << s);
+  if (on && !playing) trigger(i, ctx.currentTime);
+  buzz(5);
+  save(); renderSteps(); renderPats(); renderPads();
 }
 function patDown(p) {
   wake();
@@ -497,55 +577,99 @@ async function share() {
   catch { prompt('copy this link ♥', url); }
 }
 
-/* knobs */
-const KNOBS = {
-  bpm:   { min: 50, max: 180, def: 92, get: () => state.bpm,   set: v => { state.bpm = v; },   fmt: v => `tempo ${v} bpm` },
-  swing: { min: 0,  max: 60,  def: 0,  get: () => state.swing, set: v => { state.swing = v; }, fmt: v => `swing ${v}%` },
-  pitch: { min: -12, max: 12, def: 0,  get: () => state.pitch[state.sel], set: v => { state.pitch[state.sel] = v; },
-           fmt: v => `${padName(state.sel)} ${v > 0 ? '+' : ''}${v} st` },
-  vol:   { min: 0,  max: 100, def: 80, get: () => state.vol,   set: v => { state.vol = v; setVol(); }, fmt: v => `volume ${v}` },
+/* the wheel: pick a parameter chip, then swipe sideways. px = finger travel per unit */
+const PARAMS = {
+  bpm:   { min: 50, max: 180, px: 2.4, color: '#3d7bff', get: () => state.bpm,   set: v => { state.bpm = v; },   fmt: v => `tempo ${v} bpm`, short: v => v },
+  swing: { min: 0,  max: 60,  px: 4.5, color: '#1fb36a', get: () => state.swing, set: v => { state.swing = v; }, fmt: v => `swing ${v}%`, short: v => v },
+  pitch: { min: -12, max: 12, px: 11,  color: '#f2ae1c', get: () => state.pitch[state.sel], set: v => { state.pitch[state.sel] = v; },
+           fmt: v => `${padName(state.sel)} pitch ${v > 0 ? '+' : ''}${v}`, short: v => (v > 0 ? '+' : '') + v },
+  vol:   { min: 0,  max: 100, px: 2.6, color: '#ff5b1a', get: () => state.vol,   set: v => { state.vol = v; setVol(); }, fmt: v => `volume ${v}`, short: v => v },
 };
-function initKnobs() {
-  document.querySelectorAll('.knob').forEach(el => {
-    const k = KNOBS[el.dataset.k];
-    let sy = 0, sx = 0, sv = 0, active = false, lastDown = 0;
+let curParam = 'bpm';
+function setParam(v) {
+  const p = PARAMS[curParam];
+  v = clamp(Math.round(v), p.min, p.max);
+  msg(p.fmt(v), 1200);
+  if (v === p.get()) return;
+  p.set(v); buzz(3); renderParams();
+}
+function initWheel() {
+  const wheel = $('#wheel'), ridges = $('#ridges');
+  let active = false, sx = 0, sv = 0, off = 0, off0 = 0;
+  const spin = d => { off += d; ridges.style.setProperty('--off', (off % 10) + 'px'); };
+  const used = () => { wheel.classList.add('used'); try { localStorage.setItem('idkbb.wheel', '1'); } catch {} };
+  try { if (localStorage.getItem('idkbb.wheel')) wheel.classList.add('used'); } catch {}
+  const preview = () => { save(); if (curParam === 'pitch' && !playing) trigger(state.sel, ctx.currentTime); };
+
+  document.querySelectorAll('.chip').forEach(el => el.addEventListener('click', () => {
+    wake(); curParam = el.dataset.k;
+    const p = PARAMS[curParam]; msg(p.fmt(p.get()), 1500); renderParams();
+  }));
+
+  wheel.addEventListener('pointerdown', e => {
+    wake(); active = true; sx = e.clientX; sv = PARAMS[curParam].get(); off0 = off;
+    try { wheel.setPointerCapture(e.pointerId); } catch {}
+    wheel.classList.add('turning'); used();
+    setParam(sv);
+  });
+  wheel.addEventListener('pointermove', e => {
+    if (!active) return;
+    const dx = e.clientX - sx;
+    off = off0 + dx; ridges.style.setProperty('--off', (off % 10) + 'px');
+    setParam(sv + dx / PARAMS[curParam].px);
+  });
+  const end = () => { if (!active) return; active = false; wheel.classList.remove('turning'); preview(); };
+  wheel.addEventListener('pointerup', end);
+  wheel.addEventListener('pointercancel', end);
+
+  // desktop: mouse wheel and arrow keys work too
+  wheel.addEventListener('wheel', e => {
+    e.preventDefault(); used();
+    const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) > 0 ? 1 : -1;
+    spin(d * 5); setParam(PARAMS[curParam].get() + d); save();
+  }, { passive: false });
+  wheel.addEventListener('keydown', e => {
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault(); spin(d * 5); setParam(PARAMS[curParam].get() + d); save();
+  });
+
+  // − / + : one step per tap, hold to repeat
+  document.querySelectorAll('.nudge').forEach(el => {
+    const d = +el.dataset.d; let t1 = 0, t2 = 0;
+    const step = () => { spin(d * 5); setParam(PARAMS[curParam].get() + d); };
+    const stopRep = () => { if (!t1 && !t2) return; clearTimeout(t1); clearInterval(t2); t1 = t2 = 0; preview(); };
     el.addEventListener('pointerdown', e => {
-      e.preventDefault(); wake();
-      const now = performance.now();
-      if (now - lastDown < 300) { k.set(k.def); msg(k.fmt(k.def)); renderKnobs(); save(); lastDown = 0; return; }
-      lastDown = now;
-      active = true; sy = e.clientY; sx = e.clientX; sv = k.get();
-      try { el.setPointerCapture(e.pointerId); } catch {}
-      msg(k.fmt(sv), 1200);
+      e.preventDefault(); wake(); step();
+      t1 = setTimeout(() => { t2 = setInterval(step, 70); }, 380);
     });
-    el.addEventListener('pointermove', e => {
-      if (!active) return;
-      const delta = (sy - e.clientY) + (e.clientX - sx) * 0.6;
-      const v = clamp(Math.round(sv + delta / 170 * (k.max - k.min)), k.min, k.max);
-      if (v !== k.get()) { k.set(v); renderKnobs(); }
-      msg(k.fmt(v), 1200);
-    });
-    const end = () => {
-      if (!active) return; active = false; save();
-      if (el.dataset.k === 'pitch' && !playing) trigger(state.sel, ctx.currentTime);
-    };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    el.addEventListener('pointerup', stopRep);
+    el.addEventListener('pointerleave', stopRep);
+    el.addEventListener('pointercancel', stopRep);
+    el.addEventListener('contextmenu', e => e.preventDefault());
   });
 }
 
 /* renderers */
-function renderKnobs() {
-  document.querySelectorAll('.knob').forEach(el => {
-    const k = KNOBS[el.dataset.k], f = (k.get() - k.min) / (k.max - k.min);
-    el.querySelector('.cap').style.transform = `rotate(${-135 + f * 270}deg)`;
+function renderParams() {
+  document.querySelectorAll('.chip').forEach(el => {
+    const p = PARAMS[el.dataset.k];
+    el.classList.toggle('on', el.dataset.k === curParam);
+    el.querySelector('.cv').textContent = p.short(p.get());
   });
+  const p = PARAMS[curParam], f = (p.get() - p.min) / (p.max - p.min), m = $('#meterFill');
+  $('#tune').style.setProperty('--c', p.color);
+  $('#wheel').setAttribute('aria-valuenow', p.get());
+  if (p.min < 0) { m.style.marginLeft = Math.min(f, 0.5) * 100 + '%'; m.style.width = Math.max(Math.abs(f - 0.5) * 100, 1.5) + '%'; }
+  else { m.style.marginLeft = '0'; m.style.width = f * 100 + '%'; }
 }
 function renderPads() {
   padEls.forEach((el, i) => {
     const p = kit.pads[i] || {}, c = custom[i];
     const type = c ? 'w' : (p.synth ? 's' : 'w');
-    el.className = `pad ${type}` + (state.sel === i ? ' sel' : '') + (!c && p.missing ? ' missing' : '') + (recPad === i ? ' recing' : '');
+    el.className = `pad ${type}` + (state.sel === i ? ' sel' : '') + (!c && p.missing ? ' missing' : '') + (recPad === i ? ' recing' : '')
+      + (state.pats[state.cur][i] ? ' used' : '');
+    el.setAttribute('aria-label', 'sound ' + padName(i));
     el.querySelector('.nm').textContent = padName(i);
     el.querySelector('.g').textContent = c ? 'MIC' : (p.synth ? '●' : (p.file ? '♥' : ''));
   });
@@ -574,12 +698,13 @@ function renderPats() {
 }
 function renderBtns() {
   $('#playBtn').classList.toggle('on', playing);
+  $('#playLbl').textContent = playing ? 'stop' : 'play';
   $('#recBtn').classList.toggle('on', recArm);
   $('#micBtn').classList.toggle('on', micMode);
   $('#chainBtn').classList.toggle('on', state.chain);
   renderPads();
 }
-function renderAll() { renderPads(); renderSteps(); renderPats(); renderBtns(); renderKnobs(); }
+function renderAll() { renderPads(); renderSteps(); renderPats(); renderBtns(); renderParams(); }
 
 /* ───────────── LCD ───────────── */
 const lcd = $('#lcd'), g = lcd.getContext('2d');
@@ -730,7 +855,7 @@ function frame() {
   while (vq.length && vq[0].time <= now) {
     const e = vq.shift(); lastEvt = e; stepChanged = true;
     uiStep = e.step;
-    if (e.pat !== uiPat) { uiPat = e.pat; state.cur = e.pat; renderSteps(); renderPats(); }
+    if (e.pat !== uiPat) { uiPat = e.pat; state.cur = e.pat; renderSteps(); renderPats(); renderPads(); }
     e.hits.forEach(i => flash(padEls[i]));
     if (e.step % 4 === 0) beatAt = e.time;
   }
@@ -757,6 +882,9 @@ async function main() {
     $('#splash').classList.add('off');
     sizeLCD();
     bootAt = performance.now(); lastTouch = bootAt;
+    let seenTour = false;
+    try { seenTour = !!localStorage.getItem('idkbb.tour'); } catch {}
+    if (!seenTour) setTimeout(() => tourShow(0), 2300);
     await loading;
     const ch = kit.pads.findIndex(p => p.synth === 'chime');
     if (ch >= 0) trigger(ch, ctx.currentTime + 0.05);
