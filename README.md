@@ -1,2 +1,52 @@
-# IDK-BB
-idk beat box 
+# IDK BB · BB-16
+
+A tiny 16-step sampler for your phone. It plays your own voice clips (cute words) alongside built-in drums and blips. It's just static files with no build step and no dependencies.
+
+```
+love-box/
+  index.html   ← page
+  style.css    ← the "device"
+  app.js       ← audio engine + UI
+  sounds/
+    kit.json   ← which sound goes on which pad, plus the dedication
+    *.wav      ← your recordings
+```
+
+## Adding your own sounds
+
+1. Record each word on your phone with Voice Memos or any recorder. Say one word per clip, close to the mic.
+   Don't worry about silence at the start or end: the app trims it and evens out the volume automatically.
+2. Export the clips as `.m4a`, `.mp3` or `.wav` and drop them into `sounds/`.
+3. Edit `sounds/kit.json`. There are 16 pads: the first 8 are your words, the last 8 are built-in synth sounds.
+
+```json
+{ "name": "babe", "file": "babe.m4a" }
+{ "name": "kick", "synth": "kick" }
+```
+
+The built-in synths are `kick snare hat clap bass blip pew chime`. You can swap any of them for a recording, or use more than 8 words.
+Keep names to about 6 letters so they fit on a pad.
+
+Also set `"to"` (her name, shown on the power-on screen) and `"message"` (scrolls across the screen when idle).
+
+The demo song (patterns A–D) expects the first 8 pads to be *hey, i, love, you, so, much, cutie, yay*. If you change those words, the demo plays your new words in those slots, which is fine and probably funny.
+You can also design your own song and make it the default: edit `demoState()` in `app.js`.
+
+> `hey.wav … yay.wav` are robot-voice placeholders. Replace them with your own voice. That's the whole point ♥
+
+She can also record sounds herself: press **MIC**, then hold a pad. Those recordings stay saved on her phone.
+
+## Putting it online
+
+It has to be served over **https** for the mic to work, and it won't run by double-clicking `index.html` because `file://` blocks loading the sounds. Two easy options:
+
+- **Netlify Drop**: drag the `love-box` folder onto https://app.netlify.com/drop and you get a link in seconds.
+- **GitHub Pages**: push the folder to a repo, then go to Settings → Pages → Deploy from branch.
+
+Tip: on her iPhone, open the link and use Share → *Add to Home Screen* so it opens full-screen like an app.
+
+## Notes
+
+- iPhone: if there's no sound, check the ring/silent switch (newer iOS ignores it).
+- **share** creates a link containing the song (patterns, tempo, pitch). It doesn't include sounds recorded with MIC.
+- Songs autosave in the browser.

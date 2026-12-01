@@ -1,0 +1,23 @@
+{
+  "to": "you",
+  "message": "i made this little box for you. press play ♥",
+  "pads": [
+    { "name": "hey",   "file": "hey.wav" },
+    { "name": "i",     "file": "i.wav" },
+    { "name": "love",  "file": "love.wav" },
+    { "name": "you",   "file": "you.wav" },
+    { "name": "so",    "file": "so.wav" },
+    { "name": "much",  "file": "much.wav" },
+    { "name": "cutie", "file": "cutie.wav" },
+    { "name": "yay",   "file": "yay.wav" },
+
+    { "name": "kick",  "synth": "kick" },
+    { "name": "snare", "synth": "snare" },
+    { "name": "hat",   "synth": "hat" },
+    { "name": "clap",  "synth": "clap" },
+    { "name": "bass",  "synth": "bass" },
+    { "name": "blip",  "synth": "blip" },
+    { "name": "pew",   "synth": "pew" },
+    { "name": "chime", "synth": "chime" }
+  ]
+}
