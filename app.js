@@ -896,6 +896,14 @@ const tokenLink = repo => 'https://github.com/settings/personal-access-tokens/ne
   target_name: repo.split('/')[0], expires_in: 'none', contents: 'write',
 }).toString();
 
+// which github account a key belongs to ('' if github won't say)
+async function keyOwner(tok) {
+  try {
+    const r = await fetch('https://api.github.com/user', { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' } });
+    return r.ok ? ((await r.json()).login || '') : '';
+  } catch { return ''; }
+}
+
 /* connect this phone once: after that, recordings and labels save into the box by themselves */
 async function connectPhone(note) {
   const repo = boxRepo();
@@ -903,7 +911,7 @@ async function connectPhone(note) {
   for (;;) {
     const r = await ask({
       text: (note ? note + '<br><br>' : '<b>connect this phone</b><br>then every sound you record and every label you change saves into the box by itself, for everyone. only do this on <b>your</b> phone.<br><br>')
-        + `1. <a href="${tokenLink(repo)}" target="_blank" rel="noopener"><b>open github</b></a> (it's already filled in)<br>`
+        + `1. <a href="${tokenLink(repo)}" target="_blank" rel="noopener"><b>open github</b></a> (it's already filled in). check you're signed in as <b>${repo.split('/')[0]}</b>, not another account<br>`
         + `2. under <b>repository access</b> pick <b>only select repositories → ${repo.split('/')[1]}</b><br>`
         + `3. tap <b>generate token</b>, copy it, and paste it here`,
       fields: [{ key: 't', placeholder: 'github_pat_…' }], yes: 'connect',
@@ -926,6 +934,12 @@ async function connectPhone(note) {
     } catch (e) {
       msgUntil = 0;
       note = '<b>that key didn\'t work</b><br>' + whyFailed(e, repo);
+      // most common cause: the key was made while github was signed in to a different account
+      if (e.status === 403 || e.status === 404) {
+        const who = await keyOwner(tok), owner = repo.split('/')[0];
+        if (who && who.toLowerCase() !== owner.toLowerCase())
+          note = `<b>that key belongs to the wrong github account</b><br>it was made by <b>${who}</b>, but the box lives in <b>${owner}</b>'s github. on github tap your picture (top right), switch or sign in to <b>${owner}</b>, then make the key again with the link below.`;
+      }
     }
   }
 }
