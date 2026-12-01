@@ -24,8 +24,10 @@ love-box/
 { "name": "kick", "synth": "kick" }
 ```
 
-The built-in synths are `kick snare hat clap bass blip pew chime`. You can swap any of them for a recording, or use more than 8 words.
-Keep names to about 6 letters so they fit on a pad.
+The built-in synths are a small techno/house drum machine: `kick clap hat ohat rim bell bass stab` (plus the older `snare blip pew chime`). You can swap any of them for a recording, or use more than 8 words.
+
+The `"name"` is the text printed on the pad, so when you change a word's file, change its name too. Keep names to about 6 letters so they fit.
+(On a phone you can also relabel a pad without touching files: turn on MIC and tap the pad. That label only lives on that phone.)
 
 Also set `"to"` (her name, shown on the power-on screen) and `"message"` (scrolls across the screen when idle).
 

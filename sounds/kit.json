@@ -12,12 +12,12 @@
     { "name": "yay",   "file": "yay.wav" },
 
     { "name": "kick",  "synth": "kick" },
-    { "name": "snare", "synth": "snare" },
-    { "name": "hat",   "synth": "hat" },
     { "name": "clap",  "synth": "clap" },
+    { "name": "hat",   "synth": "hat" },
+    { "name": "open",  "synth": "ohat" },
+    { "name": "rim",   "synth": "rim" },
+    { "name": "bell",  "synth": "bell" },
     { "name": "bass",  "synth": "bass" },
-    { "name": "blip",  "synth": "blip" },
-    { "name": "pew",   "synth": "pew" },
-    { "name": "chime", "synth": "chime" }
+    { "name": "stab",  "synth": "stab" }
   ]
 }

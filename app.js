@@ -12,8 +12,8 @@ const DEFAULT_KIT = {
   pads: [
     { name: 'hey', file: 'hey.wav' }, { name: 'i', file: 'i.wav' }, { name: 'love', file: 'love.wav' }, { name: 'you', file: 'you.wav' },
     { name: 'so', file: 'so.wav' }, { name: 'much', file: 'much.wav' }, { name: 'cutie', file: 'cutie.wav' }, { name: 'yay', file: 'yay.wav' },
-    { name: 'kick', synth: 'kick' }, { name: 'snare', synth: 'snare' }, { name: 'hat', synth: 'hat' }, { name: 'clap', synth: 'clap' },
-    { name: 'bass', synth: 'bass' }, { name: 'blip', synth: 'blip' }, { name: 'pew', synth: 'pew' }, { name: 'chime', synth: 'chime' },
+    { name: 'kick', synth: 'kick' }, { name: 'clap', synth: 'clap' }, { name: 'hat', synth: 'hat' }, { name: 'open', synth: 'ohat' },
+    { name: 'rim', synth: 'rim' }, { name: 'bell', synth: 'bell' }, { name: 'bass', synth: 'bass' }, { name: 'stab', synth: 'stab' },
   ],
 };
 let kit = DEFAULT_KIT;
@@ -29,19 +29,20 @@ function freshState() {
 function demoState() {
   const s = freshState();
   const set = (p, pad, steps) => { s.pats[p][pad] = steps.reduce((m, i) => m | (1 << i), 0); };
-  const HAT8 = [0, 2, 4, 6, 8, 10, 12, 14];
-  // A — intro
-  set(0, 8, [0, 8]); set(0, 10, [2, 6, 10, 14]); set(0, 15, [0]); set(0, 12, [0, 10]); set(0, 0, [12]);
+  // pads: 0 hey 1 i 2 love 3 you 4 so 5 much 6 cutie 7 yay · 8 kick 9 clap 10 hat 11 open 12 rim 13 bell 14 bass 15 stab
+  const FOUR = [0, 4, 8, 12], OFF = [2, 6, 10, 14];
+  s.bpm = 122;
+  // A — intro: four-on-the-floor, offbeat bass
+  set(0, 8, FOUR); set(0, 10, OFF); set(0, 14, OFF); set(0, 12, [3, 11]); set(0, 0, [12]);
   // B — "i love you"
-  set(1, 8, [0, 7, 8]); set(1, 9, [4, 12]); set(1, 10, HAT8); set(1, 12, [0, 3, 8, 11]);
-  set(1, 1, [0]); set(1, 2, [4]); set(1, 3, [8]); set(1, 13, [14]);
+  set(1, 8, FOUR); set(1, 9, [4, 12]); set(1, 11, OFF); set(1, 10, [3, 7, 11, 15]); set(1, 14, OFF); set(1, 15, [3, 11]);
+  set(1, 1, [0]); set(1, 2, [4]); set(1, 3, [8]);
   // C — "so much, cutie"
-  set(2, 8, [0, 7, 8]); set(2, 9, [4]); set(2, 11, [12]); set(2, 10, HAT8); set(2, 12, [0, 3, 8, 11]);
-  set(2, 4, [0]); set(2, 5, [4]); set(2, 6, [8]); set(2, 14, [14]);
-  // D — "yay" outro
-  set(3, 8, [0, 4, 8, 12]); set(3, 11, [4, 12]); set(3, 10, [2, 6, 10, 14]); set(3, 12, [0, 8]);
-  set(3, 7, [0]); set(3, 2, [6]); set(3, 3, [10]); set(3, 15, [0]);
-  s.pitch[12] = -2;
+  set(2, 8, FOUR); set(2, 9, [4, 12]); set(2, 11, OFF); set(2, 10, [3, 7, 11, 15]); set(2, 14, [2, 5, 10, 13]); set(2, 15, [0, 6]);
+  set(2, 4, [0]); set(2, 5, [4]); set(2, 6, [8]); set(2, 13, [14, 15]);
+  // D — "yay" drop
+  set(3, 8, FOUR); set(3, 9, [4, 12, 15]); set(3, 11, OFF); set(3, 12, [3, 6, 11, 14]); set(3, 14, OFF); set(3, 15, [0, 3, 8, 11]);
+  set(3, 7, [0]); set(3, 2, [6]); set(3, 3, [10]);
   return s;
 }
 let state = freshState();
@@ -98,7 +99,19 @@ const base = Array(NP).fill(null);    // kit buffers
 const custom = Array(NP).fill(null);  // {buf, name} from the mic
 const voices = Array(NP).fill(null);
 const buf = i => (custom[i] ? custom[i].buf : base[i]);
-const padName = i => (custom[i] ? custom[i].name : (kit.pads[i] && kit.pads[i].name) || '—');
+// pad labels typed on this phone win over the kit's names
+let names = {};
+try { names = JSON.parse(localStorage.getItem('idkbb.names') || '{}') || {}; } catch {}
+const saveNames = () => { try { localStorage.setItem('idkbb.names', JSON.stringify(names)); } catch {} };
+const cleanName = s => (s || '').trim().toLowerCase().slice(0, 10);
+const padName = i => names[i] || (custom[i] && custom[i].name) || (kit.pads[i] && kit.pads[i].name) || '—';
+function renamePad(i) {
+  const n = prompt('label for this pad', padName(i));
+  if (n === null) return;
+  const c = cleanName(n);
+  if (c) names[i] = c; else delete names[i];
+  saveNames(); renderAll(); msg(c ? 'renamed: ' + c : 'label reset');
+}
 
 function initAudio() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
@@ -142,43 +155,97 @@ function prep(b) {
 /* built-in synth voices */
 function synth(kind) {
   const sr = ctx.sampleRate;
-  const R = (dur, fn) => { const n = Math.floor(sr * dur), b = ctx.createBuffer(1, n, sr); fn(b.getChannelData(0), n); return b; };
+  // render `dur` seconds; when `level` is given the result is normalised to that peak and its tail faded
+  const R = (dur, fn, level) => {
+    const n = Math.floor(sr * dur), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+    fn(d, n);
+    if (level) {
+      let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i]));
+      const k = pk ? level / pk : 1, f = Math.floor(sr * 0.008);
+      for (let i = 0; i < n; i++) d[i] *= k * (i > n - f ? (n - i) / f : 1);
+    }
+    return b;
+  };
   const nz = () => Math.random() * 2 - 1;
   const TAU = Math.PI * 2;
+  const sq = (f, t) => (Math.sin(TAU * f * t) >= 0 ? 1 : -1);
+  const METAL = [205.3, 304.4, 369.6, 522.7, 540, 800]; // the six detuned squares of a classic drum-machine hat
+  // metallic hi-hat: squares + noise, high-passed twice, with decay rate `k`
+  const hat = (dur, k, level) => R(dur, (d, n) => {
+    let a1 = 0, b1 = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr; let x = nz() * 0.6;
+      for (const f of METAL) x += sq(f * 1.55, t) / 6;
+      const h1 = x - a1; a1 = x; const h2 = h1 - b1; b1 = h1;
+      d[i] = h2 * Math.exp(-t * k) * Math.min(1, t / 0.0006);
+    }
+  }, level);
   switch (kind) {
-    case 'kick': return R(0.5, (d, n) => {
+    /* ── techno / house drum machine ── */
+    case 'kick': return R(0.5, (d, n) => {           // punchy four-on-the-floor kick with a click and a little drive
       let ph = 0;
       for (let i = 0; i < n; i++) {
-        const t = i / sr, f = 44 + 120 * Math.exp(-t * 28);
+        const t = i / sr, f = 47 + 210 * Math.exp(-t * 42) + 28 * Math.exp(-t * 9);
         ph += TAU * f / sr;
-        d[i] = Math.sin(ph) * Math.exp(-t * 6.5) * Math.min(1, t / 0.0015) + (t < 0.004 ? nz() * 0.25 * (1 - t / 0.004) : 0);
+        const env = Math.exp(-t * 5.2) * Math.min(1, t / 0.0008);
+        d[i] = Math.tanh(2.4 * Math.sin(ph) * env) + (t < 0.003 ? nz() * 0.35 * (1 - t / 0.003) : 0);
       }
-    });
+    }, 0.98);
+    case 'clap': return R(0.42, (d, n) => {          // band-passed noise: four quick bursts, then a roomy tail
+      let lo = 0, bd = 0; const f = 2 * Math.sin(Math.PI * 1150 / sr), q = 0.6;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        lo += f * bd; const hi = nz() - lo - q * bd; bd += f * hi;
+        let env = 0;
+        for (let k = 0; k < 4; k++) { const tk = t - k * 0.0095; if (tk >= 0 && tk < 0.0095) env = Math.exp(-tk * 230); }
+        if (t >= 0.0285) env = 0.85 * Math.exp(-(t - 0.0285) * 15);
+        d[i] = bd * env;
+      }
+    }, 0.72);
+    case 'hat': return hat(0.07, 85, 0.34);          // closed hat
+    case 'ohat': return hat(0.4, 10, 0.3);           // open hat
+    case 'rim': return R(0.07, (d, n) => {           // rimshot / click
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        d[i] = Math.sin(TAU * 1720 * t) * Math.exp(-t * 120) + 0.7 * Math.sin(TAU * 470 * t) * Math.exp(-t * 70) + (t < 0.001 ? nz() * 0.6 : 0);
+      }
+    }, 0.55);
+    case 'bell': return R(0.4, (d, n) => {           // cowbell: two squares through a band-pass
+      let lo = 0, bd = 0; const f = 2 * Math.sin(Math.PI * 1900 / sr), q = 0.7;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr, x = sq(540, t) + sq(800, t);
+        lo += f * bd; const hi = x - lo - q * bd; bd += f * hi;
+        d[i] = bd * (0.4 * Math.exp(-t * 45) + 0.6 * Math.exp(-t * 9)) * Math.min(1, t / 0.001);
+      }
+    }, 0.42);
+    case 'bass': return R(0.42, (d, n) => {          // acid-ish bass: saw + sub through a squelchy low-pass sweep
+      let lo = 0, bd = 0, ph = 0; const q = 0.28;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr; ph += 55 / sr;
+        const x = (2 * (ph % 1) - 1) * 0.8 + Math.sin(TAU * 55 * t) * 0.6;
+        const f = 2 * Math.sin(Math.PI * (170 + 2300 * Math.exp(-t * 17)) / sr);
+        lo += f * bd; const hi = x - lo - q * bd; bd += f * hi;
+        d[i] = Math.tanh(1.6 * lo) * Math.min(1, t / 0.004) * Math.exp(-t * 4.5);
+      }
+    }, 0.85);
+    case 'stab': return R(0.5, (d, n) => {           // house chord stab: detuned minor-seventh saws, filter snapping shut
+      const notes = [220, 261.63, 329.63, 392], ph = new Float64Array(8);
+      let lo = 0, bd = 0; const q = 0.55;
+      for (let i = 0; i < n; i++) {
+        const t = i / sr; let x = 0;
+        for (let k = 0; k < 8; k++) { ph[k] += notes[k >> 1] * (k & 1 ? 1.004 : 0.996) / sr; x += 2 * (ph[k] % 1) - 1; }
+        const f = 2 * Math.sin(Math.PI * (450 + 3600 * Math.exp(-t * 10)) / sr);
+        lo += f * bd; const hi = x / 8 - lo - q * bd; bd += f * hi;
+        d[i] = lo * Math.min(1, t / 0.003) * Math.exp(-t * 6.5);
+      }
+    }, 0.6);
+
+    /* ── extras you can still put on a pad from kit.json ── */
     case 'snare': return R(0.28, (d, n) => {
       let last = 0;
       for (let i = 0; i < n; i++) {
         const t = i / sr, x = nz(), hp = x - last; last = x;
         d[i] = Math.sin(TAU * 185 * t) * Math.exp(-t * 28) * 0.55 + (hp * 0.6 + x * 0.25) * Math.exp(-t * 15) * 0.6;
-      }
-    });
-    case 'hat': return R(0.09, (d, n) => {
-      let last = 0;
-      for (let i = 0; i < n; i++) { const t = i / sr, x = nz(), hp = x - last; last = x; d[i] = hp * 0.45 * Math.exp(-t * 55); }
-    });
-    case 'clap': return R(0.32, (d, n) => {
-      let last = 0;
-      for (let i = 0; i < n; i++) {
-        const t = i / sr, x = nz(), hp = (x - last) * 0.6 + x * 0.4; last = x;
-        let env = 0;
-        for (let k = 0; k < 3; k++) { const tk = t - k * 0.011; if (tk >= 0) env = Math.max(env, Math.exp(-tk * 140)); }
-        if (t > 0.022) env = Math.max(env, 0.55 * Math.exp(-(t - 0.022) * 16));
-        d[i] = hp * env * 0.75;
-      }
-    });
-    case 'bass': return R(0.7, (d, n) => {
-      for (let i = 0; i < n; i++) {
-        const t = i / sr, env = Math.min(1, t / 0.006) * Math.exp(-t * 3.6);
-        d[i] = (Math.sin(TAU * 55 * t) + 0.35 * Math.sin(TAU * 110 * t) + 0.12 * Math.sin(TAU * 165 * t)) * env * 0.7;
       }
     });
     case 'blip': return R(0.14, (d, n) => {
@@ -228,7 +295,13 @@ async function loadSounds() {
     const keys = await idb.keys();
     await Promise.all(keys.map(async k => {
       const v = await idb.get(k);
-      if (!v || !v.ab) return;
+      if (!v) return;
+      if (v.pcm) { // recorded straight from the mic as raw samples
+        const pb = ctx.createBuffer(1, v.pcm.length, v.sr || ctx.sampleRate);
+        pb.getChannelData(0).set(v.pcm);
+        custom[k] = { buf: pb, name: v.name }; return;
+      }
+      if (!v.ab) return;
       const b = prep(await decode(v.ab.slice(0)));
       if (b) custom[k] = { buf: b, name: v.name };
     }));
@@ -307,44 +380,65 @@ function liveWrite(i) {
 }
 
 /* ───────────── mic sampling ───────────── */
-let micMode = false, micStream = null, micAnalyser = null, mediaRec = null, recPad = -1, recChunks = [];
+let micMode = false, micStream = null, micSrc = null, micNode = null, micAnalyser = null, recPad = -1, recChunks = [], recT0 = 0;
 let recArm = false;
 
+// iPhone: in "playback" mode the built-in mic is off-limits, so switch modes while the mic is on
+const setSession = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
+
 async function micOn() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('no mic in this browser', 2500); return false; }
+  setSession('play-and-record');
   try {
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
-    micAnalyser = ctx.createAnalyser(); micAnalyser.fftSize = 1024;
-    ctx.createMediaStreamSource(micStream).connect(micAnalyser);
-    return true;
-  } catch { msg('mic blocked :('); return false; }
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    setSession('playback');
+    msg(e && e.name === 'NotAllowedError' ? 'mic not allowed: check settings' : 'no mic found', 3000);
+    return false;
+  }
+  if (ctx.state !== 'running') { try { await ctx.resume(); } catch {} }
+  // record raw samples straight from the audio engine (no file encoding step that phones can choke on)
+  micSrc = ctx.createMediaStreamSource(micStream);
+  micAnalyser = ctx.createAnalyser(); micAnalyser.fftSize = 1024;
+  micNode = ctx.createScriptProcessor(2048, 1, 1);
+  micNode.onaudioprocess = e => { if (recPad >= 0) recChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  micSrc.connect(micAnalyser); micSrc.connect(micNode); micNode.connect(mute); mute.connect(ctx.destination);
+  return true;
 }
-function micOff() { if (micStream) micStream.getTracks().forEach(t => t.stop()); micStream = null; micAnalyser = null; }
+function micOff() {
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  try { micSrc.disconnect(); micNode.disconnect(); micNode.onaudioprocess = null; } catch {}
+  micStream = micSrc = micNode = micAnalyser = null; recPad = -1;
+  setSession('playback');
+}
 function recStart(i) {
-  if (!micStream || typeof MediaRecorder === 'undefined') { msg('no recorder here'); return; }
-  recPad = i; recChunks = [];
-  try { mediaRec = new MediaRecorder(micStream); } catch { msg('no recorder here'); recPad = -1; return; }
-  mediaRec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
-  mediaRec.onstop = () => finishRec(i, new Blob(recChunks, { type: mediaRec.mimeType || 'audio/webm' }));
-  mediaRec.start();
+  if (!micNode) return;
+  recChunks = []; recPad = i; recT0 = performance.now();
   padEls[i].classList.add('recing');
 }
-function recStop() { if (mediaRec && mediaRec.state === 'recording') mediaRec.stop(); }
-async function finishRec(i, blob) {
-  padEls[i].classList.remove('recing');
-  recPad = -1;
-  try {
-    const ab = await blob.arrayBuffer();
-    const b = prep(await decode(ab.slice(0)));
-    if (!b) { msg('too quiet — try again'); return; }
-    let name = prompt('name this sound ♥', padName(i));
-    name = ((name || 'rec').trim() || 'rec').toLowerCase().slice(0, 10);
-    custom[i] = { buf: b, name };
-    state.sel = i;
-    try { await idb.put(i, { ab, name }); } catch {}
-    renderAll();
-    trigger(i, ctx.currentTime);
-    msg('saved ♥ ' + name);
-  } catch { msg("couldn't record"); }
+function recStop() {
+  const i = recPad;
+  if (i < 0) return;
+  recPad = -1; padEls[i].classList.remove('recing');
+  if (performance.now() - recT0 < 300) { recChunks = []; renamePad(i); return; } // a quick tap = just rename
+  finishRec(i);
+}
+async function finishRec(i) {
+  const n = recChunks.reduce((a, c) => a + c.length, 0);
+  if (!n) { msg('heard nothing: try again', 2500); return; }
+  const raw = ctx.createBuffer(1, n, ctx.sampleRate), d = raw.getChannelData(0);
+  let o = 0; for (const c of recChunks) { d.set(c, o); o += c.length; }
+  recChunks = [];
+  const b = prep(raw);
+  if (!b) { msg('too quiet: try again', 2500); return; }
+  const name = cleanName(prompt('label for this pad ♥', padName(i))) || padName(i);
+  custom[i] = { buf: b }; names[i] = name; saveNames();
+  state.sel = i;
+  try { await idb.put(i, { pcm: b.getChannelData(0).slice(), sr: b.sampleRate }); } catch {}
+  renderAll();
+  trigger(i, ctx.currentTime);
+  msg('saved ♥ ' + name);
 }
 
 /* tiny IndexedDB store for mic samples */
@@ -427,7 +521,7 @@ function buildUI() {
   $('#micBtn').addEventListener('click', async () => {
     wake();
     if (micMode) { micMode = false; micOff(); msg('mic off'); }
-    else if (await micOn()) { micMode = true; msg('hold a pad to record', 2200); }
+    else if (await micOn()) { micMode = true; msg('hold a pad + make a noise', 2600); }
     renderAll();
   });
   $('#chainBtn').addEventListener('click', () => {
@@ -470,7 +564,11 @@ function buildUI() {
     clearTimeout(holdT); clr.classList.remove('holding');
     if (held) return; held = true;
     if (micMode) {
-      if (custom[state.sel]) { custom[state.sel] = null; try { await idb.del(state.sel); } catch {} msg('original sound back'); }
+      if (custom[state.sel] || names[state.sel]) {
+        custom[state.sel] = null; delete names[state.sel]; saveNames();
+        try { await idb.del(state.sel); } catch {}
+        msg('original sound back');
+      }
       else msg('nothing to reset');
     } else if (!state.pats[state.cur][state.sel]) {
       msg(`no ${padName(state.sel)} here · hold = clear all`, 2000);
@@ -668,7 +766,7 @@ function renderPads() {
     el.querySelector('.g').textContent = c ? 'MIC' : (p.synth ? '●' : (p.file ? '♥' : ''));
   });
   $('#device').classList.toggle('micmode', micMode);
-  $('#padHint').textContent = micMode ? 'hold = record' : (recArm ? 'tap = write live' : 'tap = play + select');
+  $('#padHint').textContent = micMode ? 'hold = record · tap = rename' : (recArm ? 'tap = write live' : 'tap = play + select');
 }
 function renderSteps() {
   const p = state.cur, i = state.sel, pat = state.pats[p];
@@ -749,20 +847,27 @@ function drawScope(x, y, w, h) {
     for (let k = 0; k < n; k++) { const a = Math.max(0.5, pk[k] * h * 0.46); g.fillRect(x + k * 2, mid - a, 1.2, a * 2); }
   }
 }
-function drawMatrix(x, y, w, h, now) {
-  const cw = w / NS, ch = h / NP, p = state.cur, pat = state.pats[p];
-  if (playing && uiPat === p && uiStep >= 0) { g.fillStyle = '#1c1c1c'; g.fillRect(x + uiStep * cw, y - 2, cw, h + 3); }
-  for (let i = 0; i < NP; i++) for (let s = 0; s < NS; s++) {
-    const on = (pat[i] >> s) & 1, cx = x + s * cw, cy = y + i * ch;
-    if (on) {
-      const hit = playing && uiPat === p && uiStep === s;
-      g.fillStyle = i === state.sel || hit ? C.or : C.wh;
-      g.fillRect(cx + 0.8, cy + 0.5, cw - 1.6, ch - 1.1);
-    } else {
-      g.fillStyle = i === state.sel ? '#4a3a33' : C.dim;
-      g.fillRect(cx + cw / 2 - 0.6, cy + ch / 2 - 0.6, 1.2, 1.2);
+function drawMatrix(x, y, w, h) {
+  const p = state.cur, pat = state.pats[p];
+  // only sounds that play in this pattern (plus the selected one) get a row: fewer, fatter rows
+  const rows = [];
+  for (let i = 0; i < NP; i++) if (pat[i] || i === state.sel) rows.push(i);
+  const cw = w / NS, ch = Math.min(10, h / rows.length), oy = y + (h - ch * rows.length) / 2;
+  if (playing && uiPat === p && uiStep >= 0) { g.fillStyle = '#262626'; g.fillRect(x + uiStep * cw, y - 2, cw, h + 4); }
+  rows.forEach((i, r) => {
+    const cy = oy + r * ch, sel = i === state.sel;
+    for (let s = 0; s < NS; s++) {
+      const cx = x + s * cw;
+      if ((pat[i] >> s) & 1) {
+        const hit = playing && uiPat === p && uiStep === s;
+        g.fillStyle = sel || hit ? C.or : C.wh;
+        g.fillRect(cx + 0.8, cy + 0.7, cw - 1.6, Math.max(1.5, ch - 1.4));
+      } else {
+        g.fillStyle = sel ? '#7a4a36' : (s % 4 === 0 ? '#5a5a5a' : '#3a3a3a');
+        g.fillRect(cx + cw / 2 - 0.75, cy + ch / 2 - 0.75, 1.5, 1.5);
+      }
     }
-  }
+  });
 }
 function drawLCD(now) {
   g.clearRect(0, 0, W, H);
@@ -785,60 +890,60 @@ function drawLCD(now) {
   }
 
   // top bar: patterns
-  g.font = F(10, 600); g.textAlign = 'center';
+  g.font = F(11, 600); g.textAlign = 'center';
   for (let p = 0; p < NPAT; p++) {
-    const x = 8 + p * 17, y = 7, cur = state.cur === p, isPlay = playing && uiPat === p;
-    if (cur) { g.fillStyle = C.wh; g.fillRect(x, y, 14, 14); }
-    else { g.strokeStyle = isEmpty(p) ? C.dim : '#555'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 13, 13); }
-    g.fillStyle = cur ? '#0a0a0a' : (isEmpty(p) ? '#444' : C.mid);
-    g.fillText('ABCD'[p], x + 7, y + 3);
-    if (isPlay) { g.fillStyle = C.or; g.fillRect(x + 2, y + 16, 10, 2); }
+    const x = 8 + p * 19, y = 7, cur = state.cur === p, isPlay = playing && uiPat === p;
+    if (cur) { g.fillStyle = C.wh; g.fillRect(x, y, 16, 16); }
+    else { g.strokeStyle = isEmpty(p) ? '#3a3a3a' : '#777'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 15, 15); }
+    g.fillStyle = cur ? '#0a0a0a' : (isEmpty(p) ? '#5a5a5a' : '#b5b2aa');
+    g.fillText('ABCD'[p], x + 8, y + 3.5);
+    if (isPlay) { g.fillStyle = C.or; g.fillRect(x + 2, y + 18, 12, 2); }
   }
-  g.textAlign = 'left'; g.font = F(9);
-  g.fillStyle = state.chain ? C.or : '#444';
-  g.fillText('CHAIN', 8 + 4 * 17 + 4, 10);
+  if (state.chain) { // little arrow = patterns play in a row
+    g.fillStyle = C.or; g.textAlign = 'left'; g.font = F(11, 600);
+    g.fillText('▸▸', 8 + 4 * 19 + 2, 9.5);
+  }
 
   // right: tempo + transport
-  g.textAlign = 'right'; g.fillStyle = C.wh; g.font = F(11, 600);
-  g.fillText(String(state.bpm), W - 30, 8);
-  g.fillStyle = C.mid; g.font = F(8); g.fillText('BPM', W - 8, 10);
-  const tx = W - 62;
-  if (playing) { g.fillStyle = C.or; g.beginPath(); g.moveTo(tx - 7, 8); g.lineTo(tx, 12); g.lineTo(tx - 7, 16); g.fill(); }
-  else { g.fillStyle = '#555'; g.fillRect(tx - 7, 8.5, 7, 7); }
-  if (recArm) { g.fillStyle = C.red; g.beginPath(); g.arc(tx - 18, 12, 3.2, 0, 7); g.fill(); }
+  g.textAlign = 'right'; g.fillStyle = C.wh; g.font = F(14, 600);
+  g.fillText(String(state.bpm), W - 32, 7);
+  g.fillStyle = '#a5a29a'; g.font = F(9); g.fillText('BPM', W - 8, 11);
+  const tx = W - 68;
+  if (playing) { g.fillStyle = C.or; g.beginPath(); g.moveTo(tx - 8, 9); g.lineTo(tx, 14); g.lineTo(tx - 8, 19); g.fill(); }
+  else { g.fillStyle = '#6a6a6a'; g.fillRect(tx - 8, 10, 8, 8); }
+  if (recArm) { g.fillStyle = C.red; g.beginPath(); g.arc(tx - 20, 14, 4, 0, 7); g.fill(); }
 
   // beating heart
   const pulse = Math.exp(-(now - beatAt) * 7);
-  heart(W / 2 + 18, 14, 1.6 + 0.7 * (playing ? pulse : 0), playing ? C.or : '#5a2a18');
+  heart(W / 2 + 14, 15, 1.8 + 0.8 * (playing ? pulse : 0), playing ? C.or : '#7a3418');
 
   // middle
-  const top = 30, mh = H - 30 - 26, sw = Math.floor(W * 0.42);
+  const top = 33, mh = H - 33 - 29, sw = Math.floor(W * 0.4);
   drawScope(9, top, sw - 14, mh);
   g.fillStyle = C.dim; g.fillRect(sw, top, 1, mh);
-  drawMatrix(sw + 8, top + 1, W - sw - 16, mh - 1, now);
+  drawMatrix(sw + 8, top + 1, W - sw - 16, mh - 1);
 
   // bottom line
-  const by = H - 18;
-  g.fillStyle = '#1a1a1a'; g.fillRect(0, by - 6, W, 1);
+  const by = H - 20;
+  g.fillStyle = '#242424'; g.fillRect(0, by - 7, W, 1);
   const tMsg = t < msgUntil;
   if (tMsg) {
-    g.textAlign = 'left'; g.fillStyle = msgText.startsWith('●') ? C.red : C.or; g.font = F(10, 600);
+    g.textAlign = 'left'; g.fillStyle = msgText.startsWith('●') ? C.red : C.or; g.font = F(12, 600);
     g.fillText(msgText.toUpperCase(), 9, by);
   } else if (!playing && t - lastTouch > 6000 && kit.message) {
     // idle ticker
-    const txt = ('♥ ' + kit.message + '   ').toUpperCase(); g.font = F(10, 500);
-    const tw = g.measureText(txt).width, off = ((t - lastTouch - 6000) / 28) % tw;
+    const txt = ('♥ ' + kit.message + '   ').toUpperCase(); g.font = F(12, 500);
+    const tw = g.measureText(txt).width, off = ((t - lastTouch - 6000) / 26) % tw;
     g.fillStyle = C.or; g.textAlign = 'left';
-    g.save(); g.beginPath(); g.rect(0, by - 4, W, 18); g.clip();
+    g.save(); g.beginPath(); g.rect(0, by - 4, W, 22); g.clip();
     for (let x = 9 - off; x < W; x += tw) g.fillText(txt, x, by);
     g.restore();
   } else {
-    g.textAlign = 'left'; g.font = F(10, 600); g.fillStyle = C.wh;
-    g.fillText(`${String(state.sel + 1).padStart(2, '0')} ${padName(state.sel).toUpperCase()}`, 9, by);
-    g.textAlign = 'right'; g.font = F(9); g.fillStyle = C.mid;
+    g.textAlign = 'left'; g.font = F(12, 600); g.fillStyle = C.wh;
+    g.fillText(padName(state.sel).toUpperCase(), 9, by);
     const pr = PARAMS[curParam]; // what the dial is set to, in its colour
-    g.fillStyle = pr.color;
-    g.fillText(`${pr.label} ${pr.short(pr.get())}`.toUpperCase(), W - 8, by + 1);
+    g.textAlign = 'right'; g.font = F(12, 600); g.fillStyle = pr.color;
+    g.fillText(`${pr.label} ${pr.short(pr.get())}`.toUpperCase(), W - 8, by);
   }
 }
 
@@ -861,6 +966,16 @@ function frame() {
 /* ───────────── boot ───────────── */
 async function main() {
   state = loadInitial();
+  if (fromShare) save(); // keep a shared song after a refresh
+  // a share link opened while the box is already running
+  window.addEventListener('hashchange', () => {
+    const m = location.hash.match(/s=([\w-]+)/), s = m && decodeShare(m[1]);
+    if (!s) return;
+    if (playing) stop();
+    s.vol = state.vol; state = s;
+    history.replaceState(null, '', location.pathname + location.search);
+    save(); renderAll(); msg('song loaded ♥', 2000);
+  });
   buildUI();
   initAudio();
   await loadKit();
@@ -881,8 +996,8 @@ async function main() {
     try { seenTour = !!localStorage.getItem('idkbb.tour'); } catch {}
     if (!seenTour) setTimeout(() => tourShow(0), 2300);
     await loading;
-    const ch = kit.pads.findIndex(p => p.synth === 'chime');
-    if (ch >= 0) trigger(ch, ctx.currentTime + 0.05);
+    const hello = ctx.createBufferSource(); // power-on chime
+    hello.buffer = synth('chime'); hello.connect(master); hello.start(ctx.currentTime + 0.05);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 }
