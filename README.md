@@ -12,7 +12,19 @@ love-box/
     *.wav      ← your recordings
 ```
 
-## Adding your own sounds
+## Changing sounds from your phone (easiest)
+
+1. **Record:** keep a finger on **mic**, press and hold a pad with another finger, and say the word. Let go, listen, and type the label for the pad. (Or tap **mic** once to keep it on, then just hold pads.)
+2. **Relabel only:** with mic on, quick-tap a pad.
+3. **Publish:** open **?** and tap **publish to everyone** at the bottom. It saves your recordings, the pad labels, the song on screen, her name and the screen message into this repo as one commit. Everyone gets them about a minute later.
+
+The first time, publish asks for a GitHub key. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with:
+- Repository access: **only** `emoggio/IDK-BB`
+- Permissions: **Contents: Read and write** (nothing else)
+
+The key is stored only on the phone you paste it into. Don't publish from her phone; she doesn't need a key to use the box.
+
+## Adding your own sounds by hand
 
 1. Record each word on your phone with Voice Memos or any recorder. Say one word per clip, close to the mic.
    Don't worry about silence at the start or end: the app trims it and evens out the volume automatically.

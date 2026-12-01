@@ -21,13 +21,18 @@ let kit = DEFAULT_KIT;
 /* ───────────── state ───────────── */
 function freshState() {
   return {
-    bpm: 92, swing: 0, vol: 80, chain: true, cur: 0, sel: 2,
-    pitch: Array(NP).fill(0),
+    bpm: 120, swing: 0, chain: true, cur: 0, sel: 2,
+    pitch: Array(NP).fill(0),   // semitones, per sound
+    lvl: Array(NP).fill(80),    // loudness 0–100, per sound
+    reps: Array(NPAT).fill(1),  // how many times each pattern plays in the chain
     pats: Array.from({ length: NPAT }, () => Array(NP).fill(0)),
   };
 }
 function demoState() {
+  // a song published into the box (kit.json "song") replaces the built-in demo
+  if (kit.song) { const k = decodeShare(kit.song); if (k) return k; }
   const s = freshState();
+  s.reps = [1, 2, 2, 1];
   const set = (p, pad, steps) => { s.pats[p][pad] = steps.reduce((m, i) => m | (1 << i), 0); };
   // pads: 0 hey 1 i 2 love 3 you 4 so 5 much 6 cutie 7 yay · 8 kick 9 clap 10 hat 11 open 12 rim 13 bell 14 bass 15 stab
   const FOUR = [0, 4, 8, 12], OFF = [2, 6, 10, 14];
@@ -53,17 +58,18 @@ function sanitize(o) {
   if (!o || typeof o !== 'object') return s;
   s.bpm = clamp(+o.bpm || 92, 50, 180);
   s.swing = clamp(+o.swing || 0, 0, 60);
-  s.vol = clamp(o.vol == null ? 80 : +o.vol, 0, 100);
   s.chain = !!o.chain;
   s.cur = clamp(+o.cur || 0, 0, NPAT - 1);
   s.sel = clamp(+o.sel || 0, 0, NP - 1);
   if (Array.isArray(o.pitch)) for (let i = 0; i < NP; i++) s.pitch[i] = clamp(Math.round(+o.pitch[i] || 0), -12, 12);
+  if (Array.isArray(o.lvl)) for (let i = 0; i < NP; i++) s.lvl[i] = clamp(Math.round(o.lvl[i] == null ? 80 : +o.lvl[i]), 0, 100);
+  if (Array.isArray(o.reps)) for (let p = 0; p < NPAT; p++) s.reps[p] = [1, 2, 4].includes(+o.reps[p]) ? +o.reps[p] : 1;
   if (Array.isArray(o.pats)) for (let p = 0; p < NPAT; p++) for (let i = 0; i < NP; i++) s.pats[p][i] = ((o.pats[p] && +o.pats[p][i]) || 0) & 0xffff;
   return s;
 }
 function encodeShare() {
   const o = {
-    b: state.bpm, s: state.swing, c: state.chain ? 1 : 0, p: state.pitch,
+    b: state.bpm, s: state.swing, c: state.chain ? 1 : 0, p: state.pitch, l: state.lvl, r: state.reps,
     t: state.pats.map(p => p.map(m => m.toString(16).padStart(4, '0')).join('')).join('.'),
   };
   return btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -72,17 +78,29 @@ function decodeShare(str) {
   try {
     const o = JSON.parse(atob(str.replace(/-/g, '+').replace(/_/g, '/')));
     const pats = o.t.split('.').map(h => Array.from({ length: NP }, (_, i) => parseInt(h.substr(i * 4, 4), 16) || 0));
-    return sanitize({ bpm: o.b, swing: o.s, chain: o.c, pitch: o.p, pats, vol: 80, sel: 2 });
+    return sanitize({ bpm: o.b, swing: o.s, chain: o.c, pitch: o.p, lvl: o.l, reps: o.r, pats, sel: 2 });
   } catch { return null; }
 }
-function loadInitial() {
+// a song arriving by link: taken out of the address bar, opened once the box is ready
+function takeSharedSong() {
   const m = location.hash.match(/s=([\w-]+)/);
-  if (m) {
-    const s = decodeShare(m[1]);
-    if (s) { fromShare = true; history.replaceState(null, '', location.pathname + location.search); return s; }
-  }
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  return decodeShare(m[1]);
+}
+function loadInitial() {
   try { const raw = localStorage.getItem(LS_KEY); if (raw) return sanitize(JSON.parse(raw)); } catch {}
   return demoState();
+}
+// "edited" = this phone holds work of its own, so ask before a link replaces it
+const isEdited = () => { try { return !!localStorage.getItem('idkbb.edited'); } catch { return false; } };
+const setEdited = on => { try { on ? localStorage.setItem('idkbb.edited', '1') : localStorage.removeItem('idkbb.edited'); } catch {} };
+async function openSharedSong(s) {
+  if (!s) return;
+  if (isEdited() && !(await ask({ text: '<b>someone sent you a song ♥</b><br>open it? it replaces the song on this phone.', yes: 'open it', no: 'keep mine' }))) return;
+  if (playing) stop();
+  state = s; fromShare = true; setEdited(false);
+  save(); renderAll(); msg('song loaded ♥', 2200);
 }
 let saveT = 0;
 function save() {
@@ -105,25 +123,54 @@ try { names = JSON.parse(localStorage.getItem('idkbb.names') || '{}') || {}; } c
 const saveNames = () => { try { localStorage.setItem('idkbb.names', JSON.stringify(names)); } catch {} };
 const cleanName = s => (s || '').trim().toLowerCase().slice(0, 10);
 const padName = i => names[i] || (custom[i] && custom[i].name) || (kit.pads[i] && kit.pads[i].name) || '—';
-function renamePad(i) {
-  const n = prompt('label for this pad', padName(i));
-  if (n === null) return;
-  const c = cleanName(n);
+// a "word" is a recorded sound (file or mic); everything else is the drum machine
+const isWord = i => !!custom[i] || !(kit.pads[i] && kit.pads[i].synth);
+async function renamePad(i) {
+  const r = await ask({ text: 'label for this pad', fields: [{ key: 'n', value: padName(i), max: 10 }], yes: 'save' });
+  if (!r) return;
+  const c = cleanName(r.n);
   if (c) names[i] = c; else delete names[i];
-  saveNames(); renderAll(); msg(c ? 'renamed: ' + c : 'label reset');
+  saveNames(); setEdited(true); renderAll(); msg(c ? 'renamed: ' + c : 'label reset');
 }
 
+/* small in-app dialog. resolves to null on cancel, otherwise an object with the field values */
+let dlgOpen = false;
+function ask({ text = '', fields = [], yes = 'ok', no = 'cancel' }) {
+  return new Promise(res => {
+    const box = $('#dlg'), form = $('#dlgForm'), wrap = $('#dlgFields');
+    $('#dlgText').innerHTML = text;
+    wrap.innerHTML = '';
+    const inputs = fields.map(f => {
+      const lab = document.createElement('label'), inp = document.createElement('input');
+      if (f.label) { const sp = document.createElement('span'); sp.className = 'lbl'; sp.textContent = f.label; lab.appendChild(sp); }
+      inp.type = f.type || 'text'; inp.value = f.value || ''; inp.placeholder = f.placeholder || '';
+      if (f.max) inp.maxLength = f.max;
+      inp.autocapitalize = 'off'; inp.spellcheck = false; inp.setAttribute('autocorrect', 'off');
+      lab.appendChild(inp); wrap.appendChild(lab);
+      return inp;
+    });
+    $('#dlgYes').textContent = yes;
+    $('#dlgNo').textContent = no; $('#dlgNo').hidden = !no;
+    const done = v => { box.hidden = true; dlgOpen = false; form.onsubmit = null; $('#dlgNo').onclick = null; res(v); };
+    form.onsubmit = e => { e.preventDefault(); const o = {}; fields.forEach((f, k) => { o[f.key] = inputs[k].value; }); done(o); };
+    $('#dlgNo').onclick = () => done(null);
+    box.hidden = false; dlgOpen = true;
+    if (inputs[0]) setTimeout(() => { inputs[0].focus(); inputs[0].select(); }, 50);
+  });
+}
+
+let drumBus, wordBus;
 function initAudio() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   ctx = new AC({ latencyHint: 'interactive' });
-  master = ctx.createGain();
+  master = ctx.createGain(); master.gain.value = 0.9;
+  drumBus = ctx.createGain(); wordBus = ctx.createGain(); wordBus.gain.value = 1.15;
+  drumBus.connect(master); wordBus.connect(master);
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
   analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
   master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
-  setVol();
 }
-function setVol() { if (master) master.gain.setTargetAtTime(Math.pow(state.vol / 100, 1.6) * 1.1, ctx.currentTime, 0.02); }
 
 const decode = ab => new Promise((res, rej) => {
   const p = ctx.decodeAudioData(ab, res, rej);
@@ -286,7 +333,7 @@ async function loadSounds() {
     if (p.synth) { base[i] = synth(p.synth); return; }
     if (!p.file) return;
     try {
-      const r = await fetch('sounds/' + p.file);
+      const r = await fetch('sounds/' + p.file + (kit.v ? '?v=' + kit.v : '')); // v changes on every publish
       if (!r.ok) throw 0;
       base[i] = prep(await decode(await r.arrayBuffer()));
     } catch { p.missing = true; }
@@ -320,9 +367,15 @@ function trigger(i, t) {
   const src = ctx.createBufferSource();
   src.buffer = b;
   src.playbackRate.value = Math.pow(2, state.pitch[i] / 12);
-  const g = ctx.createGain();
-  src.connect(g); g.connect(master);
+  const g = ctx.createGain(), word = isWord(i);
+  g.gain.value = Math.pow(state.lvl[i] / 80, 1.6);
+  src.connect(g); g.connect(word ? wordBus : drumBus);
   src.start(t);
+  if (word && state.lvl[i] > 0) { // dip the drums under a word so the voice is never buried
+    const dur = Math.min(b.duration / src.playbackRate.value, 0.7);
+    drumBus.gain.setTargetAtTime(0.5, t, 0.012);
+    drumBus.gain.setTargetAtTime(1, t + dur, 0.09);
+  }
   const v = { src, g };
   voices[i] = v;
   src.onended = () => { if (voices[i] === v) voices[i] = null; try { g.disconnect(); } catch {} };
@@ -338,9 +391,14 @@ function stepDur(s) {
   const b = 60 / state.bpm / 4, sw = state.swing / 100 * 0.5;
   return s % 2 === 0 ? b * (1 + sw) : b * (1 - sw);
 }
+let repDone = 0; // how many times the playing pattern has finished in a row
 function nextPattern() {
-  if (queued !== null) { const q = queued; queued = null; return q; }
-  if (state.chain) for (let k = 1; k <= NPAT; k++) { const p = (playPat + k) % NPAT; if (!isEmpty(p)) return p; }
+  if (queued !== null) { const q = queued; queued = null; repDone = 0; return q; }
+  if (state.chain) {
+    if (++repDone < state.reps[playPat]) return playPat;
+    repDone = 0;
+    for (let k = 1; k <= NPAT; k++) { const p = (playPat + k) % NPAT; if (!isEmpty(p)) return p; }
+  }
   return playPat;
 }
 function tick() {
@@ -356,7 +414,7 @@ function play() {
   if (playing) return stop();
   wake();
   playing = true;
-  seqStep = 0; queued = null;
+  seqStep = 0; queued = null; repDone = 0;
   playPat = state.chain && isEmpty(state.cur) ? (nextPatternFrom(state.cur)) : state.cur;
   nextTime = ctx.currentTime + 0.06;
   tick();
@@ -376,12 +434,16 @@ function liveWrite(i) {
   if (!cands.length) return;
   const e = cands.reduce((a, b) => (Math.abs(b.time - now) < Math.abs(a.time - now) ? b : a));
   state.pats[e.pat][i] |= 1 << e.step;
-  save();
+  setEdited(true); save();
 }
 
 /* ───────────── mic sampling ───────────── */
 let micMode = false, micStream = null, micSrc = null, micNode = null, micAnalyser = null, recPad = -1, recChunks = [], recT0 = 0;
 let recArm = false;
+// mic works two ways: tap it to keep it on, or keep a finger on it and press a pad with another
+let micHeld = false, micUsed = false, micArming = false, pendingPad = -1;
+const micActive = () => micMode || micHeld;
+const maybeMicOff = () => { if (!micActive() && recPad < 0 && micStream) { micOff(); renderAll(); } };
 
 // iPhone: in "playback" mode the built-in mic is off-limits, so switch modes while the mic is on
 const setSession = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
@@ -421,8 +483,8 @@ function recStop() {
   const i = recPad;
   if (i < 0) return;
   recPad = -1; padEls[i].classList.remove('recing');
-  if (performance.now() - recT0 < 300) { recChunks = []; renamePad(i); return; } // a quick tap = just rename
-  finishRec(i);
+  if (performance.now() - recT0 < 300) { recChunks = []; renamePad(i).then(maybeMicOff); return; } // a quick tap = just rename
+  finishRec(i).then(maybeMicOff);
 }
 async function finishRec(i) {
   const n = recChunks.reduce((a, c) => a + c.length, 0);
@@ -432,13 +494,16 @@ async function finishRec(i) {
   recChunks = [];
   const b = prep(raw);
   if (!b) { msg('too quiet: try again', 2500); return; }
-  const name = cleanName(prompt('label for this pad ♥', padName(i))) || padName(i);
-  custom[i] = { buf: b }; names[i] = name; saveNames();
-  state.sel = i;
+  // it's on the pad straight away, so you hear it before naming it
+  const before = custom[i];
+  custom[i] = { buf: b }; state.sel = i;
+  renderAll(); trigger(i, ctx.currentTime);
+  const r = await ask({ text: '<b>got it ♥</b> what should this pad say?', fields: [{ key: 'n', value: padName(i), max: 10 }], yes: 'save', no: 'throw away' });
+  if (!r) { custom[i] = before || null; renderAll(); msg('thrown away'); return; }
+  names[i] = cleanName(r.n) || padName(i); saveNames(); setEdited(true);
   try { await idb.put(i, { pcm: b.getChannelData(0).slice(), sr: b.sampleRate }); } catch {}
   renderAll();
-  trigger(i, ctx.currentTime);
-  msg('saved ♥ ' + name);
+  msg('saved ♥ ' + names[i]);
 }
 
 /* tiny IndexedDB store for mic samples */
@@ -518,12 +583,33 @@ function buildUI() {
     msg(recArm ? 'rec: tap pads in time' : 'rec off');
     renderBtns();
   });
-  $('#micBtn').addEventListener('click', async () => {
-    wake();
-    if (micMode) { micMode = false; micOff(); msg('mic off'); }
-    else if (await micOn()) { micMode = true; msg('hold a pad + make a noise', 2600); }
+  // mic: a quick tap keeps it on (tap again for off). or keep a finger on it and press a pad with another finger.
+  const micBtn = $('#micBtn'); let micDownAt = 0;
+  micBtn.addEventListener('pointerdown', async e => {
+    e.preventDefault(); wake();
+    micDownAt = performance.now(); micUsed = false; micHeld = true;
     renderAll();
+    if (micStream || micArming) return;
+    micArming = true;
+    const ok = await micOn();
+    micArming = false;
+    if (!ok) { micHeld = false; micMode = false; pendingPad = -1; renderAll(); return; }
+    if (pendingPad >= 0) { const i = pendingPad; pendingPad = -1; msg('● rec ' + padName(i), 60000); recStart(i); }
+    maybeMicOff(); renderAll();
   });
+  const micUp = () => {
+    if (!micHeld) return;
+    micHeld = false;
+    if (performance.now() - micDownAt < 400 && !micUsed) {
+      micMode = !micMode;
+      msg(micMode ? 'mic on: hold a pad + make a noise' : 'mic off', micMode ? 2800 : 1200);
+    }
+    maybeMicOff(); renderAll();
+  };
+  micBtn.addEventListener('pointerup', micUp);
+  micBtn.addEventListener('pointercancel', micUp);
+  micBtn.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('blur', micUp);
   $('#chainBtn').addEventListener('click', () => {
     state.chain = !state.chain; save();
     msg(state.chain ? 'chain on: a→b→c→d' : 'chain off: loop ' + 'ABCD'[state.cur]);
@@ -534,7 +620,8 @@ function buildUI() {
     const from = state.cur, to = (from + 1) % NPAT;
     state.pats[to] = state.pats[from].slice();
     state.cur = to; if (playing) queued = to;
-    save(); msg(`copied ${'ABCD'[from]} ▸ ${'ABCD'[to]}`); renderAll();
+    state.reps[to] = state.reps[from];
+    setEdited(true); save(); msg(`copied ${'ABCD'[from]} ▸ ${'ABCD'[to]}`); renderAll();
   });
 
   // clr: tap = clear selected sound, hold = clear whole pattern
@@ -563,7 +650,7 @@ function buildUI() {
   const clrUp = async () => {
     clearTimeout(holdT); clr.classList.remove('holding');
     if (held) return; held = true;
-    if (micMode) {
+    if (micActive()) {
       if (custom[state.sel] || names[state.sel]) {
         custom[state.sel] = null; delete names[state.sel]; saveNames();
         try { await idb.del(state.sel); } catch {}
@@ -587,14 +674,15 @@ function buildUI() {
   $('#closeManual').addEventListener('click', () => { $('#manual').hidden = true; });
   $('#manual').addEventListener('click', e => { if (e.target.id === 'manual') $('#manual').hidden = true; });
   $('#tourBtn').addEventListener('click', () => { $('#manual').hidden = true; tourShow(0); });
-  const replaceSong = (fresh, label) => {
-    if (!confirm(`replace your song with ${label}?`)) return;
+  const replaceSong = async (fresh, label) => {
+    if (!(await ask({ text: `replace your song with ${label}?`, yes: 'replace', no: 'keep mine' }))) return;
     if (playing) stop();
-    const s = fresh(); s.vol = state.vol; state = s;
+    state = fresh(); setEdited(false);
     save(); $('#manual').hidden = true; msg(label + ' loaded'); renderAll();
   };
   $('#demoBtn').addEventListener('click', () => replaceSong(demoState, 'the demo song'));
   $('#blankBtn').addEventListener('click', () => replaceSong(freshState, 'a blank song'));
+  $('#pubBtn').addEventListener('click', () => { $('#manual').hidden = true; publish(); });
 
   $('#tourSkip').addEventListener('click', () => tourShow(-1));
   $('#tourNext').addEventListener('click', () => tourShow(tourI + 1));
@@ -605,11 +693,11 @@ function buildUI() {
 
 /* guided tour: spotlights each part of the box in turn */
 const TOUR = [
-  ['#deckR', '<b>play</b> starts and stops the music. a demo song is already loaded. <b>rec</b> writes your pad taps into the beat while it plays. <b>mic</b> lets you hold a pad and record your own sound. <b>chain</b> plays patterns A to D in a row.'],
+  ['#deckR', '<b>play</b> starts and stops the music. a demo song is already loaded. <b>rec</b> writes your pad taps into the beat while it plays. <b>mic</b>: keep a finger on it, hold a pad and make a noise to record your own sound. <b>chain</b> plays patterns A to D in a row.'],
   ['#pads', 'these are your <b>sounds</b>. tap one to hear it. the orange ring means it is the selected sound.'],
   ['#steps', 'these 16 keys are one bar of music. <b>tap a key</b> to put the selected sound there, or slide your finger to paint a few.'],
-  ['#deck', 'tap a colour button (<b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>), then put a finger on the <b>dial</b> and turn it round. the screen shows the value. pitch changes only the selected sound.'],
-  ['#patRow', '<b>A B C D</b> are four patterns: little pieces of a song. <b>copy</b> duplicates the current one into the next slot, <b>clr</b> erases.'],
+  ['#deck', 'tap a colour button (<b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>level</b>), then put a finger on the <b>dial</b> and turn it round. the screen shows the value. pitch and level change only the selected sound.'],
+  ['#patRow', '<b>A B C D</b> are four patterns: little pieces of a song. tap the selected one again to make it play ×2 or ×4. <b>copy</b> duplicates it into the next slot, <b>clr</b> erases.'],
   ['#topBtns', '<b>share</b> sends your song as a link. <b>?</b> brings this guide back whenever you want. have fun ♥'],
 ];
 let tourI = -1;
@@ -641,24 +729,37 @@ function wake() { lastTouch = performance.now(); if (ctx && ctx.state !== 'runni
 
 function padDown(i) {
   wake();
-  if (micMode) { state.sel = i; renderAll(); msg('● rec ' + padName(i), 60000); recStart(i); return; }
+  if (micActive()) {
+    micUsed = true; state.sel = i; renderAll();
+    if (micNode) { msg('● rec ' + padName(i), 60000); recStart(i); }
+    else pendingPad = i; // mic is still switching on: start as soon as it is ready
+    return;
+  }
   state.sel = i; save();
   trigger(i, ctx.currentTime);
   flash(padEls[i]); buzz(8);
   if (playing && recArm) liveWrite(i);
   renderPads(); renderSteps(); renderParams();
 }
-function padUp(i) { if (recPad === i) { msgUntil = 0; recStop(); } }
+function padUp(i) {
+  if (pendingPad === i) pendingPad = -1;
+  if (recPad === i) { msgUntil = 0; recStop(); }
+}
 
 function applyStep(s, on) {
   const p = state.cur, i = state.sel;
   if (on) state.pats[p][i] |= 1 << s; else state.pats[p][i] &= ~(1 << s);
   if (on && !playing) trigger(i, ctx.currentTime);
   buzz(5);
-  save(); renderSteps(); renderPats(); renderPads();
+  setEdited(true); save(); renderSteps(); renderPats(); renderPads();
 }
 function patDown(p) {
   wake();
+  if (state.cur === p) { // tapping the selected pattern again: how many times it plays in the chain
+    state.reps[p] = { 1: 2, 2: 4, 4: 1 }[state.reps[p]] || 1;
+    msg(`${'ABCD'[p]} plays ×${state.reps[p]}` + (state.chain ? '' : ' (chain is off)'), 1800);
+    save(); renderPats(); return;
+  }
   state.cur = p;
   if (playing) queued = p;
   save(); renderAll();
@@ -672,7 +773,96 @@ async function share() {
     if (navigator.share) { await navigator.share({ title: 'IDK BB', text: 'i made you a song ♥', url }); msg('sent ♥'); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); msg(usesMic ? 'copied (mic sounds stay here)' : 'link copied ♥', 2200); }
-  catch { prompt('copy this link ♥', url); }
+  catch { await ask({ text: 'copy this link ♥', fields: [{ key: 'u', value: url }], yes: 'done', no: '' }); }
+}
+
+/* ───────────── publish: save this phone's sounds, labels and song into the box itself (a commit on GitHub) ───────────── */
+function wavBytes(b) { // 16-bit mono WAV, at most 6 seconds
+  const d = b.getChannelData(0), sr = b.sampleRate, n = Math.min(d.length, sr * 6), v = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, s) => { for (let k = 0; k < s.length; k++) v.setUint8(o + k, s.charCodeAt(k)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(clamp(d[i], -1, 1) * 32767), true);
+  return new Uint8Array(v.buffer);
+}
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const padFile = i => `pad-${String(i + 1).padStart(2, '0')}.wav`;
+// the kit.json that describes the box after publishing
+function buildKit(to, message, repo, branch) {
+  const pads = kit.pads.map((p, i) => {
+    const o = { name: padName(i) };
+    if (custom[i]) o.file = padFile(i); else if (p.synth) o.synth = p.synth; else if (p.file) o.file = p.file;
+    return o;
+  });
+  return { to, message, repo, branch, v: Date.now(), song: encodeShare(), pads };
+}
+function guessRepo() {
+  const h = location.hostname, seg = location.pathname.split('/')[1];
+  return h.endsWith('.github.io') && seg ? `${h.split('.')[0]}/${seg}` : '';
+}
+async function publish() {
+  const repo = kit.repo || guessRepo(), branch = kit.branch || 'main';
+  if (!repo) { await ask({ text: 'this box does not know which github repo it lives in. add "repo" to sounds/kit.json.', no: '' }); return; }
+  let tok = '';
+  try { tok = localStorage.getItem('idkbb.gh') || ''; } catch {}
+  if (!tok) {
+    const r = await ask({
+      text: `<b>one-time setup</b><br>publishing saves into the github repo <b>${repo}</b>, so it needs a key. on github, <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">create a fine-grained token</a> for <b>only that repo</b> with <b>Contents: read and write</b>, then paste it here. it is kept only on this phone.`,
+      fields: [{ key: 't', type: 'password', placeholder: 'github_pat_…' }], yes: 'save key',
+    });
+    if (!r || !r.t.trim()) return;
+    tok = r.t.trim();
+    try { localStorage.setItem('idkbb.gh', tok); } catch {}
+  }
+  const count = custom.filter(Boolean).length;
+  const f = await ask({
+    text: `<b>publish to everyone</b><br>your ${count} recorded sound${count === 1 ? '' : 's'}, the pad labels and the song on screen become what everyone gets when they open the box.`,
+    fields: [{ key: 'to', label: 'made for', value: kit.to || '', max: 24 }, { key: 'message', label: 'message on the screen', value: kit.message || '', max: 80 }],
+    yes: 'publish',
+  });
+  if (!f) return;
+
+  const gh = async (path, method, body) => {
+    const r = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+      method: method || 'GET',
+      headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) { const e = new Error('github ' + r.status); e.status = r.status; throw e; }
+    return r.json();
+  };
+  try {
+    msg('publishing…', 60000);
+    const head = (await gh(`git/ref/heads/${branch}`)).object.sha;          // where the branch is now
+    const baseTree = (await gh(`git/commits/${head}`)).tree.sha;
+    const tree = [];
+    for (let i = 0; i < NP; i++) {                                           // one file per recorded pad
+      if (!custom[i]) continue;
+      msg(`publishing ${padName(i)}…`, 60000);
+      const blob = await gh('git/blobs', 'POST', { content: b64(wavBytes(custom[i].buf)), encoding: 'base64' });
+      tree.push({ path: 'sounds/' + padFile(i), mode: '100644', type: 'blob', sha: blob.sha });
+    }
+    const next = buildKit(f.to.trim() || 'you', f.message.trim(), repo, branch);
+    tree.push({ path: 'sounds/kit.json', mode: '100644', type: 'blob', content: JSON.stringify(next, null, 2) + '\n' });
+    msg('publishing…', 60000);
+    const newTree = await gh('git/trees', 'POST', { base_tree: baseTree, tree });
+    const commit = await gh('git/commits', 'POST', { message: 'Update the box from the phone: sounds, labels and song', tree: newTree.sha, parents: [head] });
+    await gh(`git/refs/heads/${branch}`, 'PATCH', { sha: commit.sha });      // everything lands as one commit
+    kit.to = next.to; kit.message = next.message; kit.song = next.song;
+    $('#forName').textContent = kit.to;
+    msg('published ♥', 2500);
+    await ask({ text: '<b>published ♥</b><br>everyone who opens the box gets your sounds, labels and this song. it takes about a minute to go live.', yes: 'nice', no: '' });
+  } catch (e) {
+    msgUntil = 0;
+    let why = 'could not reach github. check your connection and try again.';
+    if (e.status === 401 || e.status === 403) {
+      try { localStorage.removeItem('idkbb.gh'); } catch {}
+      why = 'github refused the key. it may be mistyped, expired, or missing <b>Contents: read and write</b> for this repo. tap publish again to enter a new one.';
+    } else if (e.status === 404) why = `github could not find <b>${repo}</b> with this key. check the key is allowed to use that repo.`;
+    else if (e.status === 409 || e.status === 422) why = 'the box changed on github while publishing. try again.';
+    await ask({ text: '<b>not published</b><br>' + why, yes: 'ok', no: '' });
+  }
 }
 
 /* the dial: tap a colour button, then turn the disc. deg = degrees of turn per unit */
@@ -681,7 +871,8 @@ const PARAMS = {
   swing: { label: 'swing', min: 0,  max: 60,  deg: 6,   color: '#1fb36a', get: () => state.swing, set: v => { state.swing = v; }, fmt: v => `swing ${v}%`, short: v => v },
   pitch: { label: 'pitch', min: -12, max: 12, deg: 15,  color: '#f2ae1c', get: () => state.pitch[state.sel], set: v => { state.pitch[state.sel] = v; },
            fmt: v => `${padName(state.sel)} pitch ${v > 0 ? '+' : ''}${v}`, short: v => (v > 0 ? '+' : '') + v },
-  vol:   { label: 'vol',   min: 0,  max: 100, deg: 3.6, color: '#ff5b1a', get: () => state.vol,   set: v => { state.vol = v; setVol(); }, fmt: v => `volume ${v}`, short: v => v },
+  lvl:   { label: 'level', min: 0,  max: 100, deg: 3.6, color: '#ff5b1a', get: () => state.lvl[state.sel], set: v => { state.lvl[state.sel] = v; },
+           fmt: v => `${padName(state.sel)} level ${v}`, short: v => v },
 };
 let curParam = 'bpm';
 function setParam(v) {
@@ -700,7 +891,7 @@ function initWheel() {
     const r = dial.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
     return { a: Math.atan2(y, x) * 180 / Math.PI, d: Math.hypot(x, y) };
   };
-  const preview = () => { save(); if (curParam === 'pitch' && !playing) trigger(state.sel, ctx.currentTime); };
+  const preview = () => { save(); if ((curParam === 'pitch' || curParam === 'lvl') && !playing) trigger(state.sel, ctx.currentTime); };
 
   document.querySelectorAll('.pk').forEach(el => el.addEventListener('click', () => {
     wake(); curParam = el.dataset.k; buzz(5);
@@ -765,8 +956,8 @@ function renderPads() {
     el.querySelector('.nm').textContent = padName(i);
     el.querySelector('.g').textContent = c ? 'MIC' : (p.synth ? '●' : (p.file ? '♥' : ''));
   });
-  $('#device').classList.toggle('micmode', micMode);
-  $('#padHint').textContent = micMode ? 'hold = record · tap = rename' : (recArm ? 'tap = write live' : 'tap = play + select');
+  $('#device').classList.toggle('micmode', micActive());
+  $('#padHint').textContent = micActive() ? 'hold = record · tap = rename' : (recArm ? 'tap = write live' : 'tap = play + select');
 }
 function renderSteps() {
   const p = state.cur, i = state.sel, pat = state.pats[p];
@@ -786,13 +977,14 @@ function renderPats() {
     el.classList.toggle('has', !isEmpty(p));
     el.classList.toggle('playing', playing && uiPat === p);
     el.classList.toggle('queued', playing && queued === p && uiPat !== p);
+    el.querySelector('.rep').textContent = state.reps[p] > 1 ? '×' + state.reps[p] : '';
   });
 }
 function renderBtns() {
   $('#playBtn').classList.toggle('on', playing);
   $('#playLbl').textContent = playing ? 'stop' : 'play';
   $('#recBtn').classList.toggle('on', recArm);
-  $('#micBtn').classList.toggle('on', micMode);
+  $('#micBtn').classList.toggle('on', micActive());
   $('#chainBtn').classList.toggle('on', state.chain);
   renderPads();
 }
@@ -965,21 +1157,15 @@ function frame() {
 
 /* ───────────── boot ───────────── */
 async function main() {
-  state = loadInitial();
-  if (fromShare) save(); // keep a shared song after a refresh
-  // a share link opened while the box is already running
-  window.addEventListener('hashchange', () => {
-    const m = location.hash.match(/s=([\w-]+)/), s = m && decodeShare(m[1]);
-    if (!s) return;
-    if (playing) stop();
-    s.vol = state.vol; state = s;
-    history.replaceState(null, '', location.pathname + location.search);
-    save(); renderAll(); msg('song loaded ♥', 2000);
-  });
+  const shared = takeSharedSong();
   buildUI();
   initAudio();
-  await loadKit();
+  await loadKit();             // first: a published song in kit.json becomes the demo
+  state = loadInitial();
   $('#forName').textContent = kit.to || 'you';
+  if (shared) fromShare = true; // the power-on screen says "someone made you a song"
+  // a share link opened while the box is already running
+  window.addEventListener('hashchange', () => openSharedSong(takeSharedSong()));
   renderAll();
   sizeLCD();
   window.addEventListener('resize', sizeLCD);
@@ -994,10 +1180,11 @@ async function main() {
     bootAt = performance.now(); lastTouch = bootAt;
     let seenTour = false;
     try { seenTour = !!localStorage.getItem('idkbb.tour'); } catch {}
-    if (!seenTour) setTimeout(() => tourShow(0), 2300);
     await loading;
     const hello = ctx.createBufferSource(); // power-on chime
     hello.buffer = synth('chime'); hello.connect(master); hello.start(ctx.currentTime + 0.05);
+    if (shared) { await new Promise(r => setTimeout(r, 1900)); await openSharedSong(shared); }
+    if (!seenTour) setTimeout(() => tourShow(0), shared ? 300 : 2300);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 }

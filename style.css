@@ -193,6 +193,7 @@ button:focus-visible,.dial:focus-visible{outline:2px solid var(--orange);outline
 .key.queued{animation:blink .5s steps(2) infinite}
 @keyframes blink{50%{opacity:.45}}
 .pats{display:grid;grid-template-columns:repeat(4,1fr) 2px repeat(2,1.15fr);gap:6px}
+.pat .rep{position:absolute;left:6px;top:5px;font:600 8.5px/1 var(--mono);font-style:normal;letter-spacing:0;color:var(--orange)}
 #clrBtn.holding{background:var(--red);color:#fff}
 #clrBtn.undo{background:var(--ink);color:#f4f3ef;box-shadow:0 0 0 1px #000,0 2px 0 #000}
 
@@ -363,6 +364,35 @@ button:focus-visible,.dial:focus-visible{outline:2px solid var(--orange);outline
 .man-btns{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px;margin-bottom:14px}
 .man-btns .key{height:40px;font-size:9.5px;letter-spacing:.08em}
 .man-note{line-height:1.5}
+.owner{margin-top:18px;padding-top:14px;border-top:1px solid #e2dfd8}
+.owner p{margin:8px 0 12px;font:400 13px/1.45 var(--sans);color:#55524c}
+.owner .key{width:100%;height:42px}
+
+/* ───────── in-app dialog ───────── */
+.dlg{
+  position:fixed;inset:0;z-index:40;padding:16px;
+  background:rgba(24,22,19,.5);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  display:grid;place-items:center;
+}
+.dlg[hidden]{display:none}
+.dlg-card{
+  width:min(100%,360px);margin:0;
+  background:#f6f5f1;border-radius:18px;padding:18px 18px 16px;
+  box-shadow:0 12px 40px rgba(0,0,0,.35);
+}
+.dlg-card p{margin:0 0 14px;font:400 14.5px/1.45 var(--sans);color:#3a3834;-webkit-user-select:text;user-select:text}
+.dlg-card p b{color:var(--ink);font-weight:600}
+.dlg-card p a{color:var(--ink)}
+.dlg-card label{display:block;margin:0 0 12px}
+.dlg-card label span{display:block;margin-bottom:6px}
+.dlg-card input{
+  width:100%;height:44px;border-radius:10px;border:1px solid var(--line);padding:0 12px;
+  background:#fff;color:var(--ink);font:500 16px/1 var(--sans); /* 16px stops iOS zooming in */
+  -webkit-user-select:text;user-select:text;outline:none;
+}
+.dlg-card input:focus{border-color:var(--ink);box-shadow:0 0 0 2px rgba(26,26,26,.15)}
+.dlg-card .tour-btns{margin-top:4px}
+.dlg-card .tour-btns .key{width:auto;min-width:92px;padding:0 14px}
 
 @media (prefers-reduced-motion:reduce){
   .pix-heart,.pad.recing,.key.queued{animation:none}

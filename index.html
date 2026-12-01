@@ -9,6 +9,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="IDK BB">
 <title>IDK BB</title>
+<meta name="description" content="A tiny pocket beat box, made for you. Turn it on and press play.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="IDK BB">
+<meta property="og:description" content="A tiny pocket beat box, made for you. Turn it on and press play.">
+<meta property="og:image" content="https://emoggio.github.io/IDK-BB/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 6'%3E%3Cpath fill='%23ff5b1a' d='M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +50,7 @@
       <div class="ctl"><button class="pk" data-k="bpm" style="--c:#3d7bff" aria-label="tempo"></button><span class="lbl">tempo</span></div>
       <div class="ctl"><button class="pk" data-k="swing" style="--c:#1fb36a" aria-label="swing"></button><span class="lbl">swing</span></div>
       <div class="ctl"><button class="pk" data-k="pitch" style="--c:#f2ae1c" aria-label="pitch"></button><span class="lbl">pitch</span></div>
-      <div class="ctl"><button class="pk" data-k="vol" style="--c:#ff5b1a" aria-label="volume"></button><span class="lbl">vol</span></div>
+      <div class="ctl"><button class="pk" data-k="lvl" style="--c:#ff5b1a" aria-label="level of the selected sound"></button><span class="lbl">level</span></div>
     </div>
 
     <div class="dial" id="dial" role="slider" tabindex="0" aria-label="dial">
@@ -64,10 +74,10 @@
   </section>
 
   <section class="pats" id="patRow">
-    <button class="key pat" data-p="0" aria-label="pattern A">A</button>
-    <button class="key pat" data-p="1" aria-label="pattern B">B</button>
-    <button class="key pat" data-p="2" aria-label="pattern C">C</button>
-    <button class="key pat" data-p="3" aria-label="pattern D">D</button>
+    <button class="key pat" data-p="0" aria-label="pattern A">A<i class="rep"></i></button>
+    <button class="key pat" data-p="1" aria-label="pattern B">B<i class="rep"></i></button>
+    <button class="key pat" data-p="2" aria-label="pattern C">C<i class="rep"></i></button>
+    <button class="key pat" data-p="3" aria-label="pattern D">D<i class="rep"></i></button>
     <span></span>
     <button class="key fnk" id="copyBtn">copy</button>
     <button class="key fnk" id="clrBtn">clr</button>
@@ -118,10 +128,10 @@
       <li><b>play</b> starts and stops the music. there's a demo song loaded to begin with.</li>
       <li><b>sounds:</b> tap a pad to hear it. the orange ring shows which sound is selected. a small orange bar means that sound is used in this pattern.</li>
       <li><b>steps:</b> the 16 keys are one bar of music. tap a key to put the selected sound there, tap again to remove it. slide your finger across to paint several. grey dots mean other sounds play on that step.</li>
-      <li><b>the dial:</b> tap a colour button (<b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>), then put a finger on the dial and turn it round. the screen shows the value. pitch only changes the selected sound, so try making a word squeaky.</li>
-      <li><b>A B C D</b> are four patterns. <b>chain</b> plays them one after another like a song. turn it off to loop just one. <b>copy</b> duplicates the current pattern into the next slot.</li>
+      <li><b>the dial:</b> tap a colour button, then put a finger on the dial and turn it round. the screen shows the value. <b>tempo</b> and <b>swing</b> change the whole song. <b>pitch</b> and <b>level</b> change only the selected sound, so try making a word squeaky or louder.</li>
+      <li><b>A B C D</b> are four patterns. <b>chain</b> plays them one after another like a song. turn it off to loop just one. tap the selected pattern again to make it play <b>×2</b> or <b>×4</b> in the chain. <b>copy</b> duplicates the current pattern into the next slot.</li>
       <li><b>rec:</b> while the music plays, tap pads in time and they get written into the pattern.</li>
-      <li><b>mic:</b> turn it on and allow the microphone. then <b>hold</b> a pad and make a noise to record your own sound onto it, or <b>tap</b> a pad to just change its label. <b>clr</b> in mic mode brings the original back. these changes stay on this phone.</li>
+      <li><b>mic:</b> keep a finger on <b>mic</b>, press and hold a pad, and make a noise. let go and it asks for a label. that pad is now your sound. (or tap mic once to keep it on.) with mic on, a quick tap on a pad only changes its label. <b>clr</b> with mic on brings the original back.</li>
       <li><b>clr:</b> tap to remove the selected sound from the pattern. hold to wipe the whole pattern. it turns into <b>undo</b> for a few seconds.</li>
       <li><b>share</b> (top right) sends your song as a link. ♥</li>
     </ol>
@@ -131,7 +141,24 @@
       <button class="key fnk" id="blankBtn">blank song</button>
     </div>
     <p class="lbl man-note">your song saves itself on this phone. iphone silent? flip the ring switch.</p>
+    <div class="owner">
+      <div class="lbl">for the maker of this box</div>
+      <p>save the sounds you recorded, the pad labels and the current song into the box itself, so everyone who opens it gets them.</p>
+      <button class="key fnk" id="pubBtn">publish to everyone</button>
+    </div>
   </div>
+</div>
+
+<!-- small in-app dialog (questions and text input) -->
+<div class="dlg" id="dlg" hidden>
+  <form class="dlg-card" id="dlgForm" autocomplete="off">
+    <p id="dlgText"></p>
+    <div id="dlgFields"></div>
+    <div class="tour-btns">
+      <button type="button" class="key fnk" id="dlgNo">cancel</button>
+      <button type="submit" class="key cur" id="dlgYes">ok</button>
+    </div>
+  </form>
 </div>
 
 <script src="app.js"></script>

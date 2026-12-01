@@ -1,6 +1,8 @@
 {
   "to": "you",
   "message": "i made this little box for you. press play ♥",
+  "repo": "emoggio/IDK-BB",
+  "branch": "main",
   "pads": [
     { "name": "hey",   "file": "hey.wav" },
     { "name": "i",     "file": "i.wav" },
