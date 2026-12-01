@@ -3,23 +3,71 @@
   "message": "i made this little box for you. press play ♥",
   "repo": "emoggio/IDK-BB",
   "branch": "main",
+  "v": 1796158829114,
   "pads": [
-    { "name": "hey",   "file": "hey.wav" },
-    { "name": "i",     "file": "i.wav" },
-    { "name": "love",  "file": "love.wav" },
-    { "name": "you",   "file": "you.wav" },
-    { "name": "so",    "file": "so.wav" },
-    { "name": "much",  "file": "much.wav" },
-    { "name": "cutie", "file": "cutie.wav" },
-    { "name": "yay",   "file": "yay.wav" },
-
-    { "name": "kick",  "synth": "kick" },
-    { "name": "clap",  "synth": "clap" },
-    { "name": "hat",   "synth": "hat" },
-    { "name": "open",  "synth": "ohat" },
-    { "name": "rim",   "synth": "rim" },
-    { "name": "bell",  "synth": "bell" },
-    { "name": "bass",  "synth": "bass" },
-    { "name": "stab",  "synth": "stab" }
+    {
+      "name": "ekmek",
+      "file": "pad-01.wav"
+    },
+    {
+      "name": "anneler",
+      "file": "pad-02.wav"
+    },
+    {
+      "name": "bok",
+      "file": "pad-03.wav"
+    },
+    {
+      "name": "aşkım",
+      "file": "pad-04.wav"
+    },
+    {
+      "name": "kaplumbağa",
+      "file": "pad-05.wav"
+    },
+    {
+      "name": "yaaaa",
+      "file": "pad-06.wav"
+    },
+    {
+      "name": "bebeğim",
+      "file": "pad-07.wav"
+    },
+    {
+      "name": "kedicik",
+      "file": "pad-08.wav"
+    },
+    {
+      "name": "kick",
+      "synth": "kick"
+    },
+    {
+      "name": "clap",
+      "synth": "clap"
+    },
+    {
+      "name": "hat",
+      "synth": "hat"
+    },
+    {
+      "name": "open",
+      "synth": "ohat"
+    },
+    {
+      "name": "rim",
+      "synth": "rim"
+    },
+    {
+      "name": "bell",
+      "synth": "bell"
+    },
+    {
+      "name": "bass",
+      "synth": "bass"
+    },
+    {
+      "name": "stab",
+      "synth": "stab"
+    }
   ]
 }
