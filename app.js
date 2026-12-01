@@ -372,7 +372,7 @@ async function loadSounds() {
       if (v.pcm) { // recorded straight from the mic as raw samples
         const pb = ctx.createBuffer(1, v.pcm.length, v.sr || ctx.sampleRate);
         pb.getChannelData(0).set(v.pcm);
-        custom[k] = { buf: pb, name: v.name }; return;
+        custom[k] = { buf: prep(pb) || pb, name: v.name }; return;
       }
       if (!v.ab) return;
       const b = prep(await decode(v.ab.slice(0)));
