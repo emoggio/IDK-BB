@@ -507,11 +507,11 @@ function buildUI() {
 
 /* guided tour: spotlights each part of the box in turn */
 const TOUR = [
-  ['#perf', '<b>play</b> starts and stops the music. a demo song is already loaded. <b>rec</b> writes your pad taps into the beat while it plays. <b>mic</b> lets you hold a pad and record your own sound.'],
+  ['#deckR', '<b>play</b> starts and stops the music. a demo song is already loaded. <b>rec</b> writes your pad taps into the beat while it plays. <b>mic</b> lets you hold a pad and record your own sound. <b>chain</b> plays patterns A to D in a row.'],
   ['#pads', 'these are your <b>sounds</b>. tap one to hear it. the orange ring means it is the selected sound.'],
   ['#steps', 'these 16 keys are one bar of music. <b>tap a key</b> to put the selected sound there, or slide your finger to paint a few.'],
-  ['#tune', 'pick <b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>, then <b>swipe the wheel</b> sideways. pitch changes only the selected sound.'],
-  ['#patRow', '<b>A B C D</b> are four patterns. the chain key plays them one after another like a song. <b>copy</b> duplicates a pattern, <b>clr</b> erases.'],
+  ['#deck', 'tap a colour button (<b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>), then put a finger on the <b>dial</b> and turn it round. the screen shows the value. pitch changes only the selected sound.'],
+  ['#patRow', '<b>A B C D</b> are four patterns: little pieces of a song. <b>copy</b> duplicates the current one into the next slot, <b>clr</b> erases.'],
   ['#topBtns', '<b>share</b> sends your song as a link. <b>?</b> brings this guide back whenever you want. have fun ♥'],
 ];
 let tourI = -1;
@@ -577,13 +577,13 @@ async function share() {
   catch { prompt('copy this link ♥', url); }
 }
 
-/* the wheel: pick a parameter chip, then swipe sideways. px = finger travel per unit */
+/* the dial: tap a colour button, then turn the disc. deg = degrees of turn per unit */
 const PARAMS = {
-  bpm:   { min: 50, max: 180, px: 2.4, color: '#3d7bff', get: () => state.bpm,   set: v => { state.bpm = v; },   fmt: v => `tempo ${v} bpm`, short: v => v },
-  swing: { min: 0,  max: 60,  px: 4.5, color: '#1fb36a', get: () => state.swing, set: v => { state.swing = v; }, fmt: v => `swing ${v}%`, short: v => v },
-  pitch: { min: -12, max: 12, px: 11,  color: '#f2ae1c', get: () => state.pitch[state.sel], set: v => { state.pitch[state.sel] = v; },
+  bpm:   { label: 'tempo', min: 50, max: 180, deg: 3,   color: '#3d7bff', get: () => state.bpm,   set: v => { state.bpm = v; },   fmt: v => `tempo ${v} bpm`, short: v => v },
+  swing: { label: 'swing', min: 0,  max: 60,  deg: 6,   color: '#1fb36a', get: () => state.swing, set: v => { state.swing = v; }, fmt: v => `swing ${v}%`, short: v => v },
+  pitch: { label: 'pitch', min: -12, max: 12, deg: 15,  color: '#f2ae1c', get: () => state.pitch[state.sel], set: v => { state.pitch[state.sel] = v; },
            fmt: v => `${padName(state.sel)} pitch ${v > 0 ? '+' : ''}${v}`, short: v => (v > 0 ? '+' : '') + v },
-  vol:   { min: 0,  max: 100, px: 2.6, color: '#ff5b1a', get: () => state.vol,   set: v => { state.vol = v; setVol(); }, fmt: v => `volume ${v}`, short: v => v },
+  vol:   { label: 'vol',   min: 0,  max: 100, deg: 3.6, color: '#ff5b1a', get: () => state.vol,   set: v => { state.vol = v; setVol(); }, fmt: v => `volume ${v}`, short: v => v },
 };
 let curParam = 'bpm';
 function setParam(v) {
@@ -594,74 +594,68 @@ function setParam(v) {
   p.set(v); buzz(3); renderParams();
 }
 function initWheel() {
-  const wheel = $('#wheel'), ridges = $('#ridges');
-  let active = false, sx = 0, sv = 0, off = 0, off0 = 0;
-  const spin = d => { off += d; ridges.style.setProperty('--off', (off % 10) + 'px'); };
-  const used = () => { wheel.classList.add('used'); try { localStorage.setItem('idkbb.wheel', '1'); } catch {} };
-  try { if (localStorage.getItem('idkbb.wheel')) wheel.classList.add('used'); } catch {}
+  const dial = $('#dial');
+  let active = false, last = 0, acc = 0, sv = 0, rot = 0;
+  const turn = d => { rot += d; dial.style.setProperty('--a', rot.toFixed(1) + 'deg'); };
+  // finger position as an angle around the dial's centre
+  const polar = e => {
+    const r = dial.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+    return { a: Math.atan2(y, x) * 180 / Math.PI, d: Math.hypot(x, y) };
+  };
   const preview = () => { save(); if (curParam === 'pitch' && !playing) trigger(state.sel, ctx.currentTime); };
 
-  document.querySelectorAll('.chip').forEach(el => el.addEventListener('click', () => {
-    wake(); curParam = el.dataset.k;
+  document.querySelectorAll('.pk').forEach(el => el.addEventListener('click', () => {
+    wake(); curParam = el.dataset.k; buzz(5);
     const p = PARAMS[curParam]; msg(p.fmt(p.get()), 1500); renderParams();
   }));
 
-  wheel.addEventListener('pointerdown', e => {
-    wake(); active = true; sx = e.clientX; sv = PARAMS[curParam].get(); off0 = off;
-    try { wheel.setPointerCapture(e.pointerId); } catch {}
-    wheel.classList.add('turning'); used();
+  dial.addEventListener('pointerdown', e => {
+    e.preventDefault(); wake();
+    active = true; last = polar(e).a; acc = 0; sv = PARAMS[curParam].get();
+    try { dial.setPointerCapture(e.pointerId); } catch {}
+    dial.classList.add('turning');
     setParam(sv);
   });
-  wheel.addEventListener('pointermove', e => {
+  dial.addEventListener('pointermove', e => {
     if (!active) return;
-    const dx = e.clientX - sx;
-    off = off0 + dx; ridges.style.setProperty('--off', (off % 10) + 'px');
-    setParam(sv + dx / PARAMS[curParam].px);
+    const { a, d } = polar(e);
+    if (d < 9) { last = a; return; }           // too close to the centre to read a direction
+    let da = a - last; last = a;
+    if (da > 180) da -= 360; else if (da < -180) da += 360;
+    turn(da); acc += da;
+    const p = PARAMS[curParam], raw = sv + acc / p.deg, v = clamp(raw, p.min, p.max);
+    if (v !== raw) acc = (v - sv) * p.deg;      // don't wind up past the ends
+    setParam(v);
   });
-  const end = () => { if (!active) return; active = false; wheel.classList.remove('turning'); preview(); };
-  wheel.addEventListener('pointerup', end);
-  wheel.addEventListener('pointercancel', end);
+  const end = () => { if (!active) return; active = false; dial.classList.remove('turning'); preview(); };
+  dial.addEventListener('pointerup', end);
+  dial.addEventListener('pointercancel', end);
+  dial.addEventListener('contextmenu', e => e.preventDefault());
 
   // desktop: mouse wheel and arrow keys work too
-  wheel.addEventListener('wheel', e => {
-    e.preventDefault(); used();
-    const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) > 0 ? 1 : -1;
-    spin(d * 5); setParam(PARAMS[curParam].get() + d); save();
+  const nudge = d => { turn(d * PARAMS[curParam].deg); setParam(PARAMS[curParam].get() + d); save(); };
+  dial.addEventListener('wheel', e => {
+    e.preventDefault();
+    nudge((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) > 0 ? 1 : -1);
   }, { passive: false });
-  wheel.addEventListener('keydown', e => {
+  dial.addEventListener('keydown', e => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault(); spin(d * 5); setParam(PARAMS[curParam].get() + d); save();
-  });
-
-  // − / + : one step per tap, hold to repeat
-  document.querySelectorAll('.nudge').forEach(el => {
-    const d = +el.dataset.d; let t1 = 0, t2 = 0;
-    const step = () => { spin(d * 5); setParam(PARAMS[curParam].get() + d); };
-    const stopRep = () => { if (!t1 && !t2) return; clearTimeout(t1); clearInterval(t2); t1 = t2 = 0; preview(); };
-    el.addEventListener('pointerdown', e => {
-      e.preventDefault(); wake(); step();
-      t1 = setTimeout(() => { t2 = setInterval(step, 70); }, 380);
-    });
-    el.addEventListener('pointerup', stopRep);
-    el.addEventListener('pointerleave', stopRep);
-    el.addEventListener('pointercancel', stopRep);
-    el.addEventListener('contextmenu', e => e.preventDefault());
+    if (d) { e.preventDefault(); nudge(d); }
   });
 }
 
 /* renderers */
 function renderParams() {
-  document.querySelectorAll('.chip').forEach(el => {
-    const p = PARAMS[el.dataset.k];
-    el.classList.toggle('on', el.dataset.k === curParam);
-    el.querySelector('.cv').textContent = p.short(p.get());
+  document.querySelectorAll('.pk').forEach(el => {
+    const on = el.dataset.k === curParam;
+    el.classList.toggle('on', on); el.parentElement.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on);
   });
-  const p = PARAMS[curParam], f = (p.get() - p.min) / (p.max - p.min), m = $('#meterFill');
-  $('#tune').style.setProperty('--c', p.color);
-  $('#wheel').setAttribute('aria-valuenow', p.get());
-  if (p.min < 0) { m.style.marginLeft = Math.min(f, 0.5) * 100 + '%'; m.style.width = Math.max(Math.abs(f - 0.5) * 100, 1.5) + '%'; }
-  else { m.style.marginLeft = '0'; m.style.width = f * 100 + '%'; }
+  const p = PARAMS[curParam], dial = $('#dial');
+  dial.style.setProperty('--c', p.color);
+  dial.style.setProperty('--f', ((p.get() - p.min) / (p.max - p.min)).toFixed(3));
+  dial.setAttribute('aria-valuenow', p.get());
+  dial.setAttribute('aria-label', p.label + ' dial');
 }
 function renderPads() {
   padEls.forEach((el, i) => {
@@ -842,9 +836,9 @@ function drawLCD(now) {
     g.textAlign = 'left'; g.font = F(10, 600); g.fillStyle = C.wh;
     g.fillText(`${String(state.sel + 1).padStart(2, '0')} ${padName(state.sel).toUpperCase()}`, 9, by);
     g.textAlign = 'right'; g.font = F(9); g.fillStyle = C.mid;
-    const pt = state.pitch[state.sel];
-    const right = [state.swing ? `SW ${state.swing}%` : '', `${pt > 0 ? '+' : ''}${pt} ST`].filter(Boolean).join('  ');
-    g.fillText(right, W - 8, by + 1);
+    const pr = PARAMS[curParam]; // what the dial is set to, in its colour
+    g.fillStyle = pr.color;
+    g.fillText(`${pr.label} ${pr.short(pr.get())}`.toUpperCase(), W - 8, by + 1);
   }
 }
 
@@ -874,6 +868,7 @@ async function main() {
   renderAll();
   sizeLCD();
   window.addEventListener('resize', sizeLCD);
+  if (window.ResizeObserver) new ResizeObserver(sizeLCD).observe(lcd);
   requestAnimationFrame(frame);
   const loading = loadSounds();
 

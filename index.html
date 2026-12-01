@@ -34,39 +34,33 @@
 
   <div class="screen"><canvas id="lcd"></canvas></div>
 
-  <!-- one wheel, four jobs -->
-  <section class="tune" id="tune">
-    <div class="chips" id="chips">
-      <button class="chip" data-k="bpm" style="--c:#3d7bff"><span class="cl">tempo</span><b class="cv">92</b></button>
-      <button class="chip" data-k="swing" style="--c:#1fb36a"><span class="cl">swing</span><b class="cv">0</b></button>
-      <button class="chip" data-k="pitch" style="--c:#f2ae1c;--on:#1a1a1a"><span class="cl">pitch</span><b class="cv">0</b></button>
-      <button class="chip" data-k="vol" style="--c:#ff5b1a"><span class="cl">vol</span><b class="cv">80</b></button>
+  <!-- control deck: four colour buttons choose what the dial turns -->
+  <section class="deck" id="deck">
+    <div class="grp" id="deckL">
+      <div class="ctl"><button class="pk" data-k="bpm" style="--c:#3d7bff" aria-label="tempo"></button><span class="lbl">tempo</span></div>
+      <div class="ctl"><button class="pk" data-k="swing" style="--c:#1fb36a" aria-label="swing"></button><span class="lbl">swing</span></div>
+      <div class="ctl"><button class="pk" data-k="pitch" style="--c:#f2ae1c" aria-label="pitch"></button><span class="lbl">pitch</span></div>
+      <div class="ctl"><button class="pk" data-k="vol" style="--c:#ff5b1a" aria-label="volume"></button><span class="lbl">vol</span></div>
     </div>
-    <div class="wheelrow">
-      <button class="nudge" data-d="-1" aria-label="less">−</button>
-      <div class="wheel" id="wheel" role="slider" tabindex="0" aria-label="value wheel">
-        <div class="ridges" id="ridges"></div>
-        <i class="mark"></i>
-        <span class="wheel-hint">‹ swipe ›</span>
-      </div>
-      <button class="nudge" data-d="1" aria-label="more">+</button>
-    </div>
-    <div class="meter"><i id="meterFill"></i></div>
-  </section>
 
-  <section class="perf" id="perf">
-    <button class="key big" id="playBtn" aria-label="play or stop">
-      <svg viewBox="0 0 20 20"><path class="i-play" d="M6 4l10 6-10 6z" fill="currentColor"/><path class="i-stop" d="M5 5h10v10H5z" fill="currentColor"/></svg>
-      <span id="playLbl">play</span>
-    </button>
-    <button class="key big tog" id="recBtn" aria-label="live record">
-      <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5" fill="currentColor"/></svg>
-      <span>rec</span>
-    </button>
-    <button class="key big tog" id="micBtn" aria-label="record a sound with the mic">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7.5" y="2.5" width="5" height="10" rx="2.5" fill="currentColor" stroke="none"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3"/></svg>
-      <span>mic</span>
-    </button>
+    <div class="dial" id="dial" role="slider" tabindex="0" aria-label="dial">
+      <div class="disc"><div class="spin"><i class="dimple"></i></div></div>
+    </div>
+
+    <div class="grp" id="deckR">
+      <div class="ctl"><button class="rb" id="playBtn" aria-label="play or stop">
+        <svg viewBox="0 0 20 20"><path class="i-play" d="M6.5 4l10 6-10 6z" fill="currentColor"/><path class="i-stop" d="M5 5h10v10H5z" fill="currentColor"/></svg>
+      </button><span class="lbl" id="playLbl">play</span></div>
+      <div class="ctl"><button class="rb tog" id="recBtn" aria-label="live record">
+        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5" fill="currentColor"/></svg>
+      </button><span class="lbl">rec</span></div>
+      <div class="ctl"><button class="rb tog" id="micBtn" aria-label="record a sound with the mic">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7.5" y="2.5" width="5" height="10" rx="2.5" fill="currentColor" stroke="none"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3"/></svg>
+      </button><span class="lbl">mic</span></div>
+      <div class="ctl"><button class="rb tog" id="chainBtn" aria-label="chain patterns into a song">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8.5 11.5l3-3M7 9.5l-1.8 1.8a2.6 2.6 0 0 0 3.7 3.7L10.7 13M13 10.5l1.8-1.8a2.6 2.6 0 0 0-3.7-3.7L9.3 7"/></svg>
+      </button><span class="lbl">chain</span></div>
+    </div>
   </section>
 
   <section class="pats" id="patRow">
@@ -75,9 +69,6 @@
     <button class="key pat" data-p="2" aria-label="pattern C">C</button>
     <button class="key pat" data-p="3" aria-label="pattern D">D</button>
     <span></span>
-    <button class="key fnk tog" id="chainBtn" aria-label="chain patterns into a song">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8.5 11.5l3-3M7 9.5l-1.8 1.8a2.6 2.6 0 0 0 3.7 3.7L10.7 13M13 10.5l1.8-1.8a2.6 2.6 0 0 0-3.7-3.7L9.3 7"/></svg>
-    </button>
     <button class="key fnk" id="copyBtn">copy</button>
     <button class="key fnk" id="clrBtn">clr</button>
   </section>
@@ -127,8 +118,8 @@
       <li><b>play</b> starts and stops the music. there's a demo song loaded to begin with.</li>
       <li><b>sounds:</b> tap a pad to hear it. the orange ring shows which sound is selected. a small orange bar means that sound is used in this pattern.</li>
       <li><b>steps:</b> the 16 keys are one bar of music. tap a key to put the selected sound there, tap again to remove it. slide your finger across to paint several. grey dots mean other sounds play on that step.</li>
-      <li><b>the wheel:</b> pick <b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>, then swipe the wheel sideways. − and + nudge by one. pitch only changes the selected sound, so try making a word squeaky.</li>
-      <li><b>A B C D</b> are four patterns. the <b>chain</b> key plays them one after another like a song. turn it off to loop just one. <b>copy</b> duplicates the current pattern into the next slot.</li>
+      <li><b>the dial:</b> tap a colour button (<b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>vol</b>), then put a finger on the dial and turn it round. the screen shows the value. pitch only changes the selected sound, so try making a word squeaky.</li>
+      <li><b>A B C D</b> are four patterns. <b>chain</b> plays them one after another like a song. turn it off to loop just one. <b>copy</b> duplicates the current pattern into the next slot.</li>
       <li><b>rec:</b> while the music plays, tap pads in time and they get written into the pattern.</li>
       <li><b>mic:</b> turn it on, then hold a pad and make a noise to record your own sound onto it. <b>clr</b> in mic mode brings the original back. mic sounds stay on this phone.</li>
       <li><b>clr:</b> tap to remove the selected sound from the pattern. hold to wipe the whole pattern. it turns into <b>undo</b> for a few seconds.</li>
