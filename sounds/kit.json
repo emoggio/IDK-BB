@@ -1,9 +1,9 @@
 {
-  "to": "you",
+  "to": "idil",
   "message": "i made this little box for you. press play ♥",
   "repo": "emoggio/IDK-BB",
   "branch": "main",
-  "v": 1796158829114,
+  "v": 1796159154703,
   "pads": [
     {
       "name": "ekmek",
@@ -69,5 +69,6 @@
       "name": "stab",
       "synth": "stab"
     }
-  ]
+  ],
+  "song": "eyJiIjoxNDYsInMiOjAsImMiOjEsInAiOlswLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwXSwibCI6WzgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwLDgwXSwiciI6WzEsMiwyLDFdLCJ0IjoiMTAwMDAwMDAwMDAwMDAwMDAwMWMwMDAwMDAwMDAwMDAxMTExMDAxNjQ0NDQwMDAwMDg0ODcxNDA0NDQ0MDAwMC4wMDAwMDAwMTAwMTAwMTAwMDAwMDAwMDAwMDAwMDAwMDExMTExMDEwODg4ODQ0NDQzNDAwMDAwMDQ0NDQwODA4LjAwMDAwMDAwMDAwMDAwMDAxYzAxMDAxMDAxMDAwMDAwMTExMTEwMTA4ODg4NDQ0NDAwMDBjMDAwMjQyNDAwNDEuMDAwMDAwMDAwMDQwMDQwMDAwMDAwMDAwMDAwMDAwMDExMTExYjAxMDAwMDA0NDQ0NDg0ODAwMDA0NDQ0MDkwOSJ9"
 }
