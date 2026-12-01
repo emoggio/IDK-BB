@@ -133,7 +133,7 @@
       <li><b>rec:</b> while the music plays, tap pads in time and they get written into the pattern.</li>
       <li><b>mic:</b> keep a finger on <b>mic</b>, press and hold a pad, and make a noise. let go and it asks for a label. that pad is now your sound. (or tap mic once to keep it on.) with mic on, a quick tap on a pad only changes its label. <b>clr</b> with mic on brings the original back.</li>
       <li><b>clr:</b> tap to remove the selected sound from the pattern. hold to wipe the whole pattern. it turns into <b>undo</b> for a few seconds.</li>
-      <li><b>share</b> (top right) sends your song as a link. it also has <b>publish to everyone</b>, which saves your recorded sounds and labels into the box itself so everyone gets them. ♥</li>
+      <li><b>share</b> (top right) sends your song as a link. ♥</li>
     </ol>
     <div class="man-btns">
       <button class="key fnk" id="tourBtn">show me around</button>
@@ -141,6 +141,10 @@
       <button class="key fnk" id="blankBtn">blank song</button>
     </div>
     <p class="lbl man-note">your song saves itself on this phone. iphone silent? flip the ring switch.</p>
+    <div class="owner">
+      <p id="makerNote">for the maker of this box: connect your phone once and your recordings save into the box automatically.</p>
+      <button class="key fnk" id="makerBtn">connect this phone</button>
+    </div>
   </div>
 </div>
 
@@ -151,7 +155,7 @@
     <p class="warn" id="shareWarn" hidden></p>
     <button class="opt" id="optPub">
       <span class="opt-ic pub"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14"/></svg></span>
-      <span class="opt-tx"><b id="optPubT">publish to everyone</b><small id="optPubS">saves your recorded sounds, pad labels and this song into the box for everyone who opens it.</small></span>
+      <span class="opt-tx"><b id="optPubT">make this everyone's song</b><small id="optPubS">people who open the box hear this song, with your name and message.</small></span>
     </button>
     <button class="opt" id="optSend">
       <span class="opt-ic"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M5 10v6h10v-6"/></svg></span>

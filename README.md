@@ -14,15 +14,18 @@ love-box/
 
 ## Changing sounds from your phone (easiest)
 
-1. **Record:** keep a finger on **mic**, press and hold a pad with another finger, and say the word. Let go, listen, and type the label for the pad. (Or tap **mic** once to keep it on, then just hold pads.)
+**Once, on your phone:** open https://emoggio.github.io/IDK-BB/#owner (or **?** → **connect this phone**).
+Tap **open github**. The token page is already filled in (name, no expiry, Contents: read and write); just pick
+**Only select repositories → IDK-BB**, tap **Generate token**, copy it and paste it into the box. It checks the key right away.
+
+**From then on, on that phone:**
+1. **Record:** keep a finger on **mic**, press and hold a pad with another finger, and say the word. Let go, listen, and type the label. (Or tap **mic** once to keep it on, then just hold pads.)
 2. **Relabel only:** with mic on, quick-tap a pad.
-3. **Publish:** tap the **share** button (top right) and choose **publish to everyone**. It saves your recordings, the pad labels, the song on screen, her name and the screen message into this repo as one commit. Everyone gets them about a minute later.
+3. That's it. Each recording and label change saves into this repo by itself a few seconds later, and everyone gets it about a minute after that.
 
-The first time, publish asks for a GitHub key. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with:
-- Repository access: **only** `emoggio/IDK-BB`
-- Permissions: **Contents: Read and write** (nothing else)
+To make the song on screen the one everyone hears (with her name and the screen message), use **share → make this everyone's song**.
 
-The key is stored only on the phone you paste it into. Don't publish from her phone; she doesn't need a key to use the box.
+The key stays only on the phone you paste it into. Her phone never shows any GitHub options; recordings she makes stay on her phone.
 
 ## Adding your own sounds by hand
 

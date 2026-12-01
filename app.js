@@ -147,6 +147,7 @@ async function renamePad(i) {
   const c = cleanName(r.n);
   if (c) names[i] = c; else delete names[i];
   saveNames(); setEdited(true); renderAll(); msg(c ? 'renamed: ' + c : 'label reset');
+  autoSave();
 }
 
 /* small in-app dialog. resolves to null on cancel, otherwise an object with the field values */
@@ -518,6 +519,7 @@ async function finishRec(i) {
   if (!r) { custom[i] = before || null; renderAll(); msg('thrown away'); return; }
   names[i] = cleanName(r.n) || padName(i); saveNames(); setEdited(true);
   pubSet.delete(i); savePub(); // new recording: not in the box yet
+  autoSave();                  // on the maker's connected phone it goes into the box by itself
   try { await idb.put(i, { pcm: b.getChannelData(0).slice(), sr: b.sampleRate }); } catch {}
   renderAll();
   msg('saved ♥ ' + names[i]);
@@ -632,33 +634,36 @@ function buildUI() {
     msg(state.chain ? 'chain on: a→b→c→d' : 'chain off: loop ' + 'ABCD'[state.cur]);
     renderBtns();
   });
-  // share opens a small menu: send a link, or publish into the box for everyone
+  // share: send a link. on the maker's connected phone it can also save to the box first, or set everyone's song
   const menu = $('#shareMenu'), closeMenu = () => { menu.hidden = true; };
-  let sendAfter = false;
+  let pubMode = 'song';
   $('#shareBtn').addEventListener('click', () => {
     wake();
+    const maker = isMaker(), lo = localOnly(), list = lo.map(i => '<b>' + padName(i) + '</b>').join(', ');
+    const one = lo.length === 1;
+    pubMode = maker && lo.length ? 'saveThenSend' : 'song';
     // warn only when a link would play something different from what is on this phone
-    const lo = localOnly(), list = lo.map(i => '<b>' + padName(i) + '</b>').join(', ');
-    sendAfter = lo.length > 0;
-    $('#shareWarn').hidden = !sendAfter;
-    $('#shareWarn').innerHTML = sendAfter
-      ? `heads up: ${list} ${lo.length === 1 ? 'is' : 'are'} only on this phone. a link alone plays the original sound${lo.length === 1 ? '' : 's'} there instead.`
-      : '';
-    $('#optPubT').textContent = sendAfter ? 'publish, then send' : 'publish to everyone';
-    $('#optPubS').textContent = sendAfter
-      ? 'puts your sounds into the box first, so they hear exactly what you hear.'
-      : 'saves your recorded sounds, pad labels and this song into the box for everyone who opens it.';
-    $('#optSendT').textContent = sendAfter ? 'send anyway' : 'send this song';
-    $('#optSendS').textContent = sendAfter
-      ? 'they get the song, but with the original sounds on those pads.'
-      : 'they open the link and hear exactly what you hear.';
-    $('#optSend').classList.toggle('quiet', sendAfter);
+    $('#shareWarn').hidden = !lo.length;
+    $('#shareWarn').innerHTML = !lo.length ? ''
+      : maker ? `${list} ${one ? 'isn\'t' : 'aren\'t'} saved to the box yet.`
+      : `heads up: ${list} ${one ? 'is' : 'are'} only on this phone. whoever opens the link hears the original sound${one ? '' : 's'} there instead.`;
+    $('#optPub').hidden = !maker;
+    $('#optPubT').textContent = pubMode === 'saveThenSend' ? 'save to the box, then send' : 'make this everyone\'s song';
+    $('#optPubS').textContent = pubMode === 'saveThenSend'
+      ? 'so they hear exactly what you hear.'
+      : 'people who open the box hear this song, with your name and message.';
+    $('#optSendT').textContent = maker && lo.length ? 'send anyway' : 'send this song';
+    $('#optSendS').textContent = !lo.length ? 'they open the link and hear exactly what you hear.'
+      : maker ? 'they get the song, but with the original sounds on those pads.'
+      : 'they get your song and beat, with the box\'s own sounds.';
+    $('#optSend').classList.toggle('quiet', maker && lo.length > 0);
     menu.hidden = false;
   });
   $('#optSend').addEventListener('click', () => { closeMenu(); share(); });
   $('#optPub').addEventListener('click', async () => {
     closeMenu();
-    if ((await publish()) && sendAfter) share();
+    if (pubMode === 'saveThenSend') { if (await saveNow()) share(); }
+    else publishSong();
   });
   $('#optCancel').addEventListener('click', closeMenu);
   menu.addEventListener('click', e => { if (e.target === menu) closeMenu(); });
@@ -699,7 +704,7 @@ function buildUI() {
     if (micActive()) {
       if (custom[state.sel] || names[state.sel]) {
         custom[state.sel] = null; delete names[state.sel]; saveNames();
-        pubSet.delete(state.sel); savePub();
+        pubSet.delete(state.sel); savePub(); autoSave();
         try { await idb.del(state.sel); } catch {}
         msg('original sound back');
       }
@@ -721,6 +726,7 @@ function buildUI() {
   $('#closeManual').addEventListener('click', () => { $('#manual').hidden = true; });
   $('#manual').addEventListener('click', e => { if (e.target.id === 'manual') $('#manual').hidden = true; });
   $('#tourBtn').addEventListener('click', () => { $('#manual').hidden = true; tourShow(0); });
+  $('#makerBtn').addEventListener('click', () => { $('#manual').hidden = true; isMaker() ? disconnectPhone() : connectPhone(); });
   const replaceSong = async (fresh, label) => {
     if (!(await ask({ text: `replace your song with ${label}?`, yes: 'replace', no: 'keep mine' }))) return;
     if (playing) stop();
@@ -833,83 +839,192 @@ function wavBytes(b) { // 16-bit mono WAV, at most 6 seconds
 }
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const padFile = i => `pad-${String(i + 1).padStart(2, '0')}.wav`;
-// the kit.json that describes the box after publishing
-function buildKit(to, message, repo, branch) {
+// the kit.json that describes the box after saving. song/to/message are only replaced when given
+function buildKit(repo, branch, extra) {
   const pads = kit.pads.map((p, i) => {
     const o = { name: padName(i) };
     if (custom[i]) o.file = padFile(i); else if (p.synth) o.synth = p.synth; else if (p.file) o.file = p.file;
     return o;
   });
-  return { to, message, repo, branch, v: Date.now(), song: encodeShare(), pads };
+  const k = { to: kit.to || 'you', message: kit.message || '', repo, branch, v: Date.now(), pads };
+  if (kit.song) k.song = kit.song;
+  return Object.assign(k, extra || {});
 }
 function guessRepo() {
   const h = location.hostname, seg = location.pathname.split('/')[1];
   return h.endsWith('.github.io') && seg ? `${h.split('.')[0]}/${seg}` : '';
 }
-async function publish() {
-  const repo = kit.repo || guessRepo(), branch = kit.branch || 'main';
-  if (!repo) { await ask({ text: 'this box does not know which github repo it lives in. add "repo" to sounds/kit.json.', no: '' }); return; }
-  let tok = '';
-  try { tok = localStorage.getItem('idkbb.gh') || ''; } catch {}
-  if (!tok) {
-    const r = await ask({
-      text: `<b>one-time setup</b><br>publishing saves into the github repo <b>${repo}</b>, so it needs a key. on github, <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">create a fine-grained token</a> for <b>only that repo</b> with <b>Contents: read and write</b>, then paste it here. it is kept only on this phone.`,
-      fields: [{ key: 't', type: 'password', placeholder: 'github_pat_…' }], yes: 'save key',
-    });
-    if (!r || !r.t.trim()) return;
-    tok = r.t.trim();
-    try { localStorage.setItem('idkbb.gh', tok); } catch {}
-  }
-  const count = custom.filter(Boolean).length;
-  const f = await ask({
-    text: `<b>publish to everyone</b><br>your ${count} recorded sound${count === 1 ? '' : 's'}, the pad labels and the song on screen become what everyone gets when they open the box.`,
-    fields: [{ key: 'to', label: 'made for', value: kit.to || '', max: 24 }, { key: 'message', label: 'message on the screen', value: kit.message || '', max: 80 }],
-    yes: 'publish',
-  });
-  if (!f) return;
+const boxRepo = () => kit.repo || guessRepo();
+const boxBranch = () => kit.branch || 'main';
+const getKey = () => { try { return localStorage.getItem('idkbb.gh') || ''; } catch { return ''; } };
+const isMaker = () => !!getKey() && !!boxRepo();
 
-  const gh = async (path, method, body) => {
-    const r = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+// one call to github with this key. failures carry the http status, github's own words and the step
+async function ghCall(repo, tok, step, path, method, body) {
+  let r;
+  try {
+    r = await fetch(`https://api.github.com/repos/${repo}${path ? '/' + path : ''}`, {
       method: method || 'GET',
       headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (!r.ok) { const e = new Error('github ' + r.status); e.status = r.status; throw e; }
-    return r.json();
-  };
-  try {
-    msg('publishing…', 60000);
-    const head = (await gh(`git/ref/heads/${branch}`)).object.sha;          // where the branch is now
-    const baseTree = (await gh(`git/commits/${head}`)).tree.sha;
-    const tree = [];
-    for (let i = 0; i < NP; i++) {                                           // one file per recorded pad
-      if (!custom[i]) continue;
-      msg(`publishing ${padName(i)}…`, 60000);
-      const blob = await gh('git/blobs', 'POST', { content: b64(wavBytes(custom[i].buf)), encoding: 'base64' });
-      tree.push({ path: 'sounds/' + padFile(i), mode: '100644', type: 'blob', sha: blob.sha });
+  } catch { const e = new Error('network'); e.status = 0; e.step = step; throw e; }
+  if (!r.ok) {
+    let said = ''; try { said = (await r.json()).message || ''; } catch {}
+    const e = new Error('github ' + r.status); e.status = r.status; e.said = said; e.step = step; throw e;
+  }
+  return r.json();
+}
+// plain-language reason + what to change, from a failed ghCall
+function whyFailed(e, repo) {
+  const s = e.status, said = (e.said || '').toLowerCase(), name = repo.split('/')[1];
+  let why;
+  if (!s) why = 'could not reach github. check the internet connection and try again.';
+  else if (s === 401) why = 'github says this key is <b>wrong or expired</b>. it may have been cut off when pasting. make a new one with the link below.';
+  else if ((s === 403 || s === 404) && e.step === 'checking the key')
+    why = `the key works, but it <b>can't see ${name}</b>. make a new one with the link below and pick <b>${name}</b> under "only select repositories".`;
+  else if (s === 403 || s === 404)
+    why = `the key can see the box but <b>isn't allowed to change it</b>. make a new one with the link below: it sets <b>Contents → Read and write</b> for you.`;
+  else if (s === 409 || s === 422) why = 'the box changed on github at the same moment. it will try again.';
+  else if (said.includes('rate limit')) why = 'github says too many tries. wait a few minutes.';
+  else why = 'github refused it.';
+  return why + `<br><small class="lbl">github said: ${s || 'no answer'}${e.said ? ' · ' + e.said : ''} · while ${e.step}</small>`;
+}
+// GitHub's token page, already filled in: name, owner, no expiry, Contents read+write. only the repo is left to pick
+const tokenLink = repo => 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
+  name: 'IDK BB on my phone', description: 'lets the IDK BB box save recordings into ' + repo,
+  target_name: repo.split('/')[0], expires_in: 'none', contents: 'write',
+}).toString();
+
+/* connect this phone once: after that, recordings and labels save into the box by themselves */
+async function connectPhone(note) {
+  const repo = boxRepo();
+  if (!repo) { await ask({ text: 'this box does not know which github repo it lives in. add "repo" to sounds/kit.json.', no: '' }); return false; }
+  for (;;) {
+    const r = await ask({
+      text: (note ? note + '<br><br>' : '<b>connect this phone</b><br>then every sound you record and every label you change saves into the box by itself, for everyone. only do this on <b>your</b> phone.<br><br>')
+        + `1. <a href="${tokenLink(repo)}" target="_blank" rel="noopener"><b>open github</b></a> (it's already filled in)<br>`
+        + `2. under <b>repository access</b> pick <b>only select repositories → ${repo.split('/')[1]}</b><br>`
+        + `3. tap <b>generate token</b>, copy it, and paste it here`,
+      fields: [{ key: 't', placeholder: 'github_pat_…' }], yes: 'connect',
+    });
+    if (!r) return false;
+    const tok = r.t.replace(/\s+/g, ''); // pasted keys sometimes pick up spaces or line breaks
+    if (!tok) continue;
+    try {
+      msg('checking key…', 15000);
+      await ghCall(repo, tok, 'checking the key', '');
+      // a harmless write test: ask github what the branch is, with the key's write access checked by a no-op ref update
+      const head = (await ghCall(repo, tok, 'checking it can save', `git/ref/heads/${boxBranch()}`)).object.sha;
+      await ghCall(repo, tok, 'checking it can save', `git/refs/heads/${boxBranch()}`, 'PATCH', { sha: head });
+      msgUntil = 0;
+      try { localStorage.setItem('idkbb.gh', tok); } catch {}
+      renderAll();
+      await ask({ text: '<b>connected ♥</b><br>this phone now saves your recordings and labels into the box automatically. to make the song on screen the one everyone hears, use <b>share → make this everyone\'s song</b>.', yes: 'nice', no: '' });
+      if (localOnly().length || custom.some((c, i) => c && !pubSet.has(i))) autoSave();
+      return true;
+    } catch (e) {
+      msgUntil = 0;
+      note = '<b>that key didn\'t work</b><br>' + whyFailed(e, repo);
     }
-    const next = buildKit(f.to.trim() || 'you', f.message.trim(), repo, branch);
-    tree.push({ path: 'sounds/kit.json', mode: '100644', type: 'blob', content: JSON.stringify(next, null, 2) + '\n' });
-    msg('publishing…', 60000);
-    const newTree = await gh('git/trees', 'POST', { base_tree: baseTree, tree });
-    const commit = await gh('git/commits', 'POST', { message: 'Update the box from the phone: sounds, labels and song', tree: newTree.sha, parents: [head] });
-    await gh(`git/refs/heads/${branch}`, 'PATCH', { sha: commit.sha });      // everything lands as one commit
-    kit.to = next.to; kit.message = next.message; kit.song = next.song; kit.pads = next.pads;
-    pubSet = new Set(custom.map((c, i) => (c ? i : -1)).filter(i => i >= 0)); savePub();
-    $('#forName').textContent = kit.to;
-    msg('published ♥', 2500);
-    await ask({ text: '<b>published ♥</b><br>everyone who opens the box gets your sounds, labels and this song. it takes about a minute to go live.', yes: 'nice', no: '' });
+  }
+}
+async function disconnectPhone() {
+  if (!(await ask({ text: 'disconnect this phone from github? recordings will stay on this phone until you connect again.', yes: 'disconnect', no: 'cancel' }))) return;
+  try { localStorage.removeItem('idkbb.gh'); } catch {}
+  renderAll(); msg('disconnected');
+}
+
+/* the actual save: one commit with the recorded pads (wav), kit.json and optionally the song */
+let saving = false, saveAgain = false, autoT = 0;
+async function pushBox(extra, label) {
+  const repo = boxRepo(), branch = boxBranch(), tok = getKey();
+  let step = 'reading the box';
+  const gh = (path, method, body) => ghCall(repo, tok, step, path, method, body);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const head = (await gh(`git/ref/heads/${branch}`)).object.sha;          // where the branch is now
+      const baseTree = (await gh(`git/commits/${head}`)).tree.sha;
+      const tree = [];
+      step = 'uploading sounds';
+      for (let i = 0; i < NP; i++) {                                           // only recordings github doesn't have yet
+        if (!custom[i] || pubSet.has(i)) continue;
+        const blob = await gh('git/blobs', 'POST', { content: b64(wavBytes(custom[i].buf)), encoding: 'base64' });
+        tree.push({ path: 'sounds/' + padFile(i), mode: '100644', type: 'blob', sha: blob.sha });
+      }
+      const next = buildKit(repo, branch, extra);
+      tree.push({ path: 'sounds/kit.json', mode: '100644', type: 'blob', content: JSON.stringify(next, null, 2) + '\n' });
+      step = 'saving the change';
+      const newTree = await gh('git/trees', 'POST', { base_tree: baseTree, tree });
+      const commit = await gh('git/commits', 'POST', { message: label, tree: newTree.sha, parents: [head] });
+      step = 'updating ' + branch;
+      await gh(`git/refs/heads/${branch}`, 'PATCH', { sha: commit.sha });      // everything lands as one commit
+      Object.assign(kit, { to: next.to, message: next.message, song: next.song, pads: next.pads });
+      pubSet = new Set(custom.map((c, i) => (c ? i : -1)).filter(i => i >= 0)); savePub();
+      $('#forName').textContent = kit.to;
+      return true;
+    } catch (e) {
+      if ((e.status === 409 || e.status === 422) && attempt < 2) { step = 'reading the box'; continue; } // raced with another save: redo
+      throw e;
+    }
+  }
+}
+// save recordings + labels now. true when the box is up to date
+async function saveNow() {
+  if (!isMaker()) return false;
+  clearTimeout(autoT);
+  while (saving) await new Promise(r => setTimeout(r, 200));
+  saving = true;
+  try {
+    msg('saving to the box…', 30000);
+    await pushBox(null, 'Save recordings and labels from the phone');
+    msg('saved to the box ♥', 2200);
     return true;
   } catch (e) {
     msgUntil = 0;
-    let why = 'could not reach github. check your connection and try again.';
-    if (e.status === 401 || e.status === 403) {
+    if (e.status === 401 || e.status === 403 || e.status === 404) {
       try { localStorage.removeItem('idkbb.gh'); } catch {}
-      why = 'github refused the key. it may be mistyped, expired, or missing <b>Contents: read and write</b> for this repo. tap publish again to enter a new one.';
-    } else if (e.status === 404) why = `github could not find <b>${repo}</b> with this key. check the key is allowed to use that repo.`;
-    else if (e.status === 409 || e.status === 422) why = 'the box changed on github while publishing. try again.';
-    await ask({ text: '<b>not published</b><br>' + why, yes: 'ok', no: '' });
+      renderAll();
+      if (await connectPhone('<b>couldn\'t save to the box</b><br>' + whyFailed(e, boxRepo()))) saveAgain = true;
+    } else {
+      await ask({ text: '<b>couldn\'t save to the box</b><br>' + whyFailed(e, boxRepo()) + '<br>it will try again next time you change something.', yes: 'ok', no: '' });
+    }
+    return false;
+  } finally {
+    saving = false;
+    if (saveAgain) { saveAgain = false; autoSave(); }
   }
+}
+// called after every saved recording / label change on a connected phone. waits for a quiet moment, then saves
+function autoSave() {
+  if (!isMaker()) return;
+  clearTimeout(autoT);
+  autoT = setTimeout(() => { if (saving) saveAgain = true; else saveNow(); }, 2500);
+}
+// share → "make this everyone's song": also sets the name and the screen message
+async function publishSong() {
+  if (!isMaker() && !(await connectPhone())) return false;
+  const f = await ask({
+    text: '<b>make this everyone\'s song</b><br>the song on screen becomes the one people hear when they open the box.',
+    fields: [{ key: 'to', label: 'made for', value: kit.to || '', max: 24 }, { key: 'message', label: 'message on the screen', value: kit.message || '', max: 80 }],
+    yes: 'save it',
+  });
+  if (!f) return false;
+  clearTimeout(autoT);
+  while (saving) await new Promise(r => setTimeout(r, 200));
+  saving = true;
+  try {
+    msg('saving to the box…', 30000);
+    await pushBox({ to: f.to.trim() || 'you', message: f.message.trim(), song: encodeShare() }, 'Set the song everyone hears');
+    msg('saved ♥', 2200);
+    await ask({ text: '<b>done ♥</b><br>everyone who opens the box now gets this song, your sounds and labels. it takes about a minute to go live.', yes: 'nice', no: '' });
+    return true;
+  } catch (e) {
+    msgUntil = 0;
+    if (e.status === 401) { try { localStorage.removeItem('idkbb.gh'); } catch {} renderAll(); }
+    await ask({ text: '<b>not saved</b><br>' + whyFailed(e, boxRepo()), yes: 'ok', no: '' });
+    return false;
+  } finally { saving = false; }
 }
 
 /* the dial: tap a colour button, then turn the disc. deg = degrees of turn per unit */
@@ -1033,6 +1148,14 @@ function renderBtns() {
   $('#recBtn').classList.toggle('on', recArm);
   $('#micBtn').classList.toggle('on', micActive());
   $('#chainBtn').classList.toggle('on', state.chain);
+  const mk = $('#makerBtn');
+  if (mk) {
+    const on = isMaker();
+    mk.textContent = on ? 'disconnect' : 'connect this phone';
+    $('#makerNote').innerHTML = on
+      ? '<b>this phone is connected.</b> your recordings and labels save into the box automatically.'
+      : 'for the maker of this box: connect your phone once and your recordings save into the box automatically.';
+  }
   renderPads();
 }
 function renderAll() { renderPads(); renderSteps(); renderPats(); renderBtns(); renderParams(); }
@@ -1212,7 +1335,13 @@ async function main() {
   $('#forName').textContent = kit.to || 'you';
   if (shared) fromShare = true; // the power-on screen says "someone made you a song"
   // a share link opened while the box is already running
-  window.addEventListener('hashchange', () => openSharedSong(takeSharedSong()));
+  window.addEventListener('hashchange', () => {
+    if (/^#owner$/.test(location.hash)) { history.replaceState(null, '', location.pathname + location.search); connectPhone(); return; }
+    openSharedSong(takeSharedSong());
+  });
+  // the maker's setup link: .../IDK-BB/#owner
+  const ownerLink = location.hash === '#owner';
+  if (ownerLink) history.replaceState(null, '', location.pathname + location.search);
   renderAll();
   sizeLCD();
   window.addEventListener('resize', sizeLCD);
@@ -1231,6 +1360,7 @@ async function main() {
     const hello = ctx.createBufferSource(); // power-on chime
     hello.buffer = synth('chime'); hello.connect(master); hello.start(ctx.currentTime + 0.05);
     if (shared) { await new Promise(r => setTimeout(r, 1900)); await openSharedSong(shared); }
+    if (ownerLink) { await new Promise(r => setTimeout(r, 1900)); await connectPhone(); seenTour = true; }
     if (!seenTour) setTimeout(() => tourShow(0), shared ? 300 : 2300);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });

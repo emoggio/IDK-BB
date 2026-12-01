@@ -388,6 +388,11 @@ button:focus-visible,.dial:focus-visible{outline:2px solid var(--orange);outline
 .warn b{color:#2a1a12;font-weight:600}
 .warn[hidden]{display:none}
 .opt.quiet .opt-ic{background:#d9d6cf;color:#55524c}
+.opt[hidden]{display:none}
+.owner{margin-top:16px;padding-top:12px;border-top:1px solid #e2dfd8}
+.owner p{margin:0 0 10px;font:400 12.5px/1.45 var(--sans);color:#6d6a63}
+.owner p b{color:var(--ink);font-weight:600}
+.owner .key{width:100%;height:40px}
 
 /* ───────── in-app dialog ───────── */
 .dlg{
@@ -404,6 +409,8 @@ button:focus-visible,.dial:focus-visible{outline:2px solid var(--orange);outline
 .dlg-card p{margin:0 0 14px;font:400 14.5px/1.45 var(--sans);color:#3a3834;-webkit-user-select:text;user-select:text}
 .dlg-card p b{color:var(--ink);font-weight:600}
 .dlg-card p a{color:var(--ink)}
+.dlg-card{max-height:calc(100dvh - 32px);overflow:auto}
+.dlg-card p small.lbl{display:block;margin-top:10px;font-size:9px;line-height:1.5;text-transform:none;letter-spacing:.02em;word-break:break-word}
 .dlg-card label{display:block;margin:0 0 12px}
 .dlg-card label span{display:block;margin-bottom:6px}
 .dlg-card input{
