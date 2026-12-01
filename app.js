@@ -951,13 +951,17 @@ async function disconnectPhone() {
 
 /* the actual save: one commit with the recorded pads (wav), kit.json and optionally the song */
 let saving = false, saveAgain = false, autoT = 0;
+// github can report the old branch position for a few seconds after a save.
+// remember our own last save so the next one builds on it instead of the stale answer
+let lastPush = null; // { from: sha the branch was at, to: sha we moved it to }
 async function pushBox(extra, label) {
   const repo = boxRepo(), branch = boxBranch(), tok = getKey();
   let step = 'reading the box';
   const gh = (path, method, body) => ghCall(repo, tok, step, path, method, body);
   for (let attempt = 0; ; attempt++) {
     try {
-      const head = (await gh(`git/ref/heads/${branch}`)).object.sha;          // where the branch is now
+      let head = (await gh(`git/ref/heads/${branch}`)).object.sha;            // where the branch is now
+      if (lastPush && head === lastPush.from) head = lastPush.to;              // stale answer: we already moved it
       const baseTree = (await gh(`git/commits/${head}`)).tree.sha;
       const tree = [];
       step = 'uploading sounds';
@@ -973,12 +977,16 @@ async function pushBox(extra, label) {
       const commit = await gh('git/commits', 'POST', { message: label, tree: newTree.sha, parents: [head] });
       step = 'updating ' + branch;
       await gh(`git/refs/heads/${branch}`, 'PATCH', { sha: commit.sha });      // everything lands as one commit
+      lastPush = { from: head, to: commit.sha };
       Object.assign(kit, { to: next.to, message: next.message, song: next.song, pads: next.pads });
       pubSet = new Set(custom.map((c, i) => (c ? i : -1)).filter(i => i >= 0)); savePub();
       $('#forName').textContent = kit.to;
       return true;
     } catch (e) {
-      if ((e.status === 409 || e.status === 422) && attempt < 2) { step = 'reading the box'; continue; } // raced with another save: redo
+      if ((e.status === 409 || e.status === 422) && attempt < 4) {            // github not caught up yet: wait a bit and redo
+        await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+        step = 'reading the box'; continue;
+      }
       throw e;
     }
   }
