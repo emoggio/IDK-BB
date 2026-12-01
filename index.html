@@ -148,13 +148,14 @@
 <div class="dlg" id="shareMenu" hidden>
   <div class="dlg-card">
     <div class="sheet-head menu-head"><span class="logo">share</span></div>
-    <button class="opt" id="optSend">
-      <span class="opt-ic"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M5 10v6h10v-6"/></svg></span>
-      <span class="opt-tx"><b>send this song</b><small>a link to the song on screen. sounds you recorded stay on this phone.</small></span>
-    </button>
+    <p class="warn" id="shareWarn" hidden></p>
     <button class="opt" id="optPub">
       <span class="opt-ic pub"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14"/></svg></span>
-      <span class="opt-tx"><b>publish to everyone</b><small>saves your recorded sounds, pad labels and this song into the box for everyone who opens it.</small></span>
+      <span class="opt-tx"><b id="optPubT">publish to everyone</b><small id="optPubS">saves your recorded sounds, pad labels and this song into the box for everyone who opens it.</small></span>
+    </button>
+    <button class="opt" id="optSend">
+      <span class="opt-ic"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M5 10v6h10v-6"/></svg></span>
+      <span class="opt-tx"><b id="optSendT">send this song</b><small id="optSendS">they open the link and hear exactly what you hear.</small></span>
     </button>
     <button class="key fnk menu-cancel" id="optCancel">cancel</button>
   </div>

@@ -123,6 +123,22 @@ try { names = JSON.parse(localStorage.getItem('idkbb.names') || '{}') || {}; } c
 const saveNames = () => { try { localStorage.setItem('idkbb.names', JSON.stringify(names)); } catch {} };
 const cleanName = s => (s || '').trim().toLowerCase().slice(0, 10);
 const padName = i => names[i] || (custom[i] && custom[i].name) || (kit.pads[i] && kit.pads[i].name) || '—';
+// which mic recordings on this phone are already in the box (published), so a link plays them too
+let pubSet = new Set();
+try { pubSet = new Set(JSON.parse(localStorage.getItem('idkbb.pub') || '[]')); } catch {}
+const savePub = () => { try { localStorage.setItem('idkbb.pub', JSON.stringify([...pubSet])); } catch {} };
+// pads in the song that someone opening a link would NOT get as they are here
+function localOnly() {
+  const used = i => state.pats.some(p => p[i]);
+  const out = [];
+  for (let i = 0; i < NP; i++) {
+    if (!used(i)) continue;
+    const rec = custom[i] && !pubSet.has(i);
+    const label = names[i] && names[i] !== (kit.pads[i] && kit.pads[i].name);
+    if (rec || label) out.push(i);
+  }
+  return out;
+}
 // a "word" is a recorded sound (file or mic); everything else is the drum machine
 const isWord = i => !!custom[i] || !(kit.pads[i] && kit.pads[i].synth);
 async function renamePad(i) {
@@ -501,6 +517,7 @@ async function finishRec(i) {
   const r = await ask({ text: '<b>got it ♥</b> what should this pad say?', fields: [{ key: 'n', value: padName(i), max: 10 }], yes: 'save', no: 'throw away' });
   if (!r) { custom[i] = before || null; renderAll(); msg('thrown away'); return; }
   names[i] = cleanName(r.n) || padName(i); saveNames(); setEdited(true);
+  pubSet.delete(i); savePub(); // new recording: not in the box yet
   try { await idb.put(i, { pcm: b.getChannelData(0).slice(), sr: b.sampleRate }); } catch {}
   renderAll();
   msg('saved ♥ ' + names[i]);
@@ -617,9 +634,32 @@ function buildUI() {
   });
   // share opens a small menu: send a link, or publish into the box for everyone
   const menu = $('#shareMenu'), closeMenu = () => { menu.hidden = true; };
-  $('#shareBtn').addEventListener('click', () => { wake(); menu.hidden = false; });
+  let sendAfter = false;
+  $('#shareBtn').addEventListener('click', () => {
+    wake();
+    // warn only when a link would play something different from what is on this phone
+    const lo = localOnly(), list = lo.map(i => '<b>' + padName(i) + '</b>').join(', ');
+    sendAfter = lo.length > 0;
+    $('#shareWarn').hidden = !sendAfter;
+    $('#shareWarn').innerHTML = sendAfter
+      ? `heads up: ${list} ${lo.length === 1 ? 'is' : 'are'} only on this phone. a link alone plays the original sound${lo.length === 1 ? '' : 's'} there instead.`
+      : '';
+    $('#optPubT').textContent = sendAfter ? 'publish, then send' : 'publish to everyone';
+    $('#optPubS').textContent = sendAfter
+      ? 'puts your sounds into the box first, so they hear exactly what you hear.'
+      : 'saves your recorded sounds, pad labels and this song into the box for everyone who opens it.';
+    $('#optSendT').textContent = sendAfter ? 'send anyway' : 'send this song';
+    $('#optSendS').textContent = sendAfter
+      ? 'they get the song, but with the original sounds on those pads.'
+      : 'they open the link and hear exactly what you hear.';
+    $('#optSend').classList.toggle('quiet', sendAfter);
+    menu.hidden = false;
+  });
   $('#optSend').addEventListener('click', () => { closeMenu(); share(); });
-  $('#optPub').addEventListener('click', () => { closeMenu(); publish(); });
+  $('#optPub').addEventListener('click', async () => {
+    closeMenu();
+    if ((await publish()) && sendAfter) share();
+  });
   $('#optCancel').addEventListener('click', closeMenu);
   menu.addEventListener('click', e => { if (e.target === menu) closeMenu(); });
   $('#copyBtn').addEventListener('click', () => {
@@ -659,6 +699,7 @@ function buildUI() {
     if (micActive()) {
       if (custom[state.sel] || names[state.sel]) {
         custom[state.sel] = null; delete names[state.sel]; saveNames();
+        pubSet.delete(state.sel); savePub();
         try { await idb.del(state.sel); } catch {}
         msg('original sound back');
       }
@@ -853,10 +894,12 @@ async function publish() {
     const newTree = await gh('git/trees', 'POST', { base_tree: baseTree, tree });
     const commit = await gh('git/commits', 'POST', { message: 'Update the box from the phone: sounds, labels and song', tree: newTree.sha, parents: [head] });
     await gh(`git/refs/heads/${branch}`, 'PATCH', { sha: commit.sha });      // everything lands as one commit
-    kit.to = next.to; kit.message = next.message; kit.song = next.song;
+    kit.to = next.to; kit.message = next.message; kit.song = next.song; kit.pads = next.pads;
+    pubSet = new Set(custom.map((c, i) => (c ? i : -1)).filter(i => i >= 0)); savePub();
     $('#forName').textContent = kit.to;
     msg('published ♥', 2500);
     await ask({ text: '<b>published ♥</b><br>everyone who opens the box gets your sounds, labels and this song. it takes about a minute to go live.', yes: 'nice', no: '' });
+    return true;
   } catch (e) {
     msgUntil = 0;
     let why = 'could not reach github. check your connection and try again.';
