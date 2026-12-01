@@ -89,6 +89,8 @@ function takeSharedSong() {
   return decodeShare(m[1]);
 }
 function loadInitial() {
+  // a phone that never changed the song always opens with the latest published one
+  if (!isEdited()) return demoState();
   try { const raw = localStorage.getItem(LS_KEY); if (raw) return sanitize(JSON.parse(raw)); } catch {}
   return demoState();
 }
@@ -201,10 +203,17 @@ function prep(b) {
   for (let c = 0; c < ch; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
   let peak = 0; for (let i = 0; i < n; i++) { const a = Math.abs(mono[i]); if (a > peak) peak = a; }
   if (peak < 0.003) return null;
-  const t1 = Math.max(0.006, peak * 0.07), t2 = Math.max(0.004, peak * 0.025);
-  let s = 0; while (s < n && Math.abs(mono[s]) < t1) s++;
-  let e = n - 1; while (e > s && Math.abs(mono[e]) < t2) e--;
-  s = Math.max(0, s - Math.floor(sr * 0.006)); e = Math.min(n, e + Math.floor(sr * 0.05));
+  // find the word by loudness over 5ms windows, so a lone click before it doesn't count as the start
+  const w = Math.max(1, Math.floor(sr * 0.005)), nw = Math.ceil(n / w), rms = new Float32Array(nw);
+  let top = 0;
+  for (let k = 0; k < nw; k++) {
+    let q = 0; const a = k * w, b2 = Math.min(n, a + w);
+    for (let i = a; i < b2; i++) q += mono[i] * mono[i];
+    rms[k] = Math.sqrt(q / (b2 - a)); if (rms[k] > top) top = rms[k];
+  }
+  let ks = 0; while (ks < nw - 1 && !(rms[ks] > top * 0.08 && rms[ks + 1] > top * 0.08)) ks++;
+  let ke = nw - 1; while (ke > ks && rms[ke] < top * 0.03) ke--;
+  let s = Math.max(0, ks * w - Math.floor(sr * 0.01)), e = Math.min(n, (ke + 1) * w + Math.floor(sr * 0.05));
   const len = Math.max(1, e - s), out = ctx.createBuffer(1, len, sr), d = out.getChannelData(0);
   const g = 0.92 / peak, f = Math.floor(sr * 0.003);
   for (let i = 0; i < len; i++) {
