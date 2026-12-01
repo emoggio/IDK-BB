@@ -615,7 +615,13 @@ function buildUI() {
     msg(state.chain ? 'chain on: a→b→c→d' : 'chain off: loop ' + 'ABCD'[state.cur]);
     renderBtns();
   });
-  $('#shareBtn').addEventListener('click', share);
+  // share opens a small menu: send a link, or publish into the box for everyone
+  const menu = $('#shareMenu'), closeMenu = () => { menu.hidden = true; };
+  $('#shareBtn').addEventListener('click', () => { wake(); menu.hidden = false; });
+  $('#optSend').addEventListener('click', () => { closeMenu(); share(); });
+  $('#optPub').addEventListener('click', () => { closeMenu(); publish(); });
+  $('#optCancel').addEventListener('click', closeMenu);
+  menu.addEventListener('click', e => { if (e.target === menu) closeMenu(); });
   $('#copyBtn').addEventListener('click', () => {
     const from = state.cur, to = (from + 1) % NPAT;
     state.pats[to] = state.pats[from].slice();
@@ -682,8 +688,6 @@ function buildUI() {
   };
   $('#demoBtn').addEventListener('click', () => replaceSong(demoState, 'the demo song'));
   $('#blankBtn').addEventListener('click', () => replaceSong(freshState, 'a blank song'));
-  $('#pubBtn').addEventListener('click', () => { $('#manual').hidden = true; publish(); });
-
   $('#tourSkip').addEventListener('click', () => tourShow(-1));
   $('#tourNext').addEventListener('click', () => tourShow(tourI + 1));
   window.addEventListener('resize', () => { if (tourI >= 0) tourShow(tourI); });
@@ -698,7 +702,7 @@ const TOUR = [
   ['#steps', 'these 16 keys are one bar of music. <b>tap a key</b> to put the selected sound there, or slide your finger to paint a few.'],
   ['#deck', 'tap a colour button (<b>tempo</b>, <b>swing</b>, <b>pitch</b> or <b>level</b>), then put a finger on the <b>dial</b> and turn it round. the screen shows the value. pitch and level change only the selected sound.'],
   ['#patRow', '<b>A B C D</b> are four patterns: little pieces of a song. tap the selected one again to make it play ×2 or ×4. <b>copy</b> duplicates it into the next slot, <b>clr</b> erases.'],
-  ['#topBtns', '<b>share</b> sends your song as a link. <b>?</b> brings this guide back whenever you want. have fun ♥'],
+  ['#topBtns', '<b>share</b> sends your song as a link, or publishes your recorded sounds into the box. <b>?</b> brings this guide back whenever you want. have fun ♥'],
 ];
 let tourI = -1;
 function tourShow(i) {

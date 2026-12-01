@@ -16,7 +16,7 @@ love-box/
 
 1. **Record:** keep a finger on **mic**, press and hold a pad with another finger, and say the word. Let go, listen, and type the label for the pad. (Or tap **mic** once to keep it on, then just hold pads.)
 2. **Relabel only:** with mic on, quick-tap a pad.
-3. **Publish:** open **?** and tap **publish to everyone** at the bottom. It saves your recordings, the pad labels, the song on screen, her name and the screen message into this repo as one commit. Everyone gets them about a minute later.
+3. **Publish:** tap the **share** button (top right) and choose **publish to everyone**. It saves your recordings, the pad labels, the song on screen, her name and the screen message into this repo as one commit. Everyone gets them about a minute later.
 
 The first time, publish asks for a GitHub key. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with:
 - Repository access: **only** `emoggio/IDK-BB`
